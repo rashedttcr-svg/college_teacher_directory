@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f766e" />
-  <meta name="description" content="সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর — শিক্ষকদের নাম, পদবী, বিষয়, মোবাইল নম্বর, রক্তের গ্রুপ ও দ্রুত মেসেজ পাঠানোর ডিরেক্টরি অ্যাপ।" />
+  <meta name="description" content="সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর — শিক্ষকদের লাইভ ডিরেক্টরি, রিয়েল-টাইম চ্যাট, নোটিশ ও দ্রুত মেসেজিং অ্যাপ।" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -46,6 +46,12 @@
             </svg>
             <span>ইনস্টল</span>
           </button>
+          <button id="headerAuthBtn" class="icon-btn" title="লগইন / অ্যাকাউন্ট" aria-label="লগইন / অ্যাকাউন্ট">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+          </button>
           <button id="themeToggleBtn" class="icon-btn" title="থিম পরিবর্তন" aria-label="থিম পরিবর্তন">
             <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="5"/>
@@ -66,6 +72,12 @@
         <span>অফলাইন মোড চালু — সংরক্ষিত তথ্য দেখানো হচ্ছে।</span>
       </div>
 
+      <!-- Live Sync & Role Strip -->
+      <div class="header-meta-strip">
+        <span id="liveModeBadge" class="sync-pill sync-local">● লোকাল মোড</span>
+        <span id="headerUserLabel" class="user-pill">অতিথি</span>
+      </div>
+
       <!-- Directory Summary Stats -->
       <div class="header-stats" id="headerStats">
         <div class="stat-pill"><strong id="statTotalTeachers">০</strong> <span>জন শিক্ষক</span></div>
@@ -76,6 +88,13 @@
 
     <!-- Main Scrollable Views -->
     <main class="app-main">
+
+      <!-- Auth Gate Banner (shown when Firebase is active & user is signed out) -->
+      <div id="authGateCard" class="panel-card auth-gate-card hidden">
+        <h2>শিক্ষক লগইন প্রয়োজন</h2>
+        <p class="helper-text">লাইভ ডিরেক্টরি, রিয়েল-টাইম গ্রুপ চ্যাট ও নোটিশ দেখতে আপনার অ্যাকাউন্ট দিয়ে সাইন ইন করুন।</p>
+        <button id="authGateLoginBtn" class="btn btn-primary btn-block">লগইন / নতুন অ্যাকাউন্ট খুলুন</button>
+      </div>
 
       <!-- VIEW 1: DIRECTORY -->
       <section id="view-directory" class="view active" aria-label="শিক্ষক ডিরেক্টরি">
@@ -111,7 +130,7 @@
 
         <div class="list-meta">
           <span id="resultCountText">মোট ০ জন শিক্ষক পাওয়া গেছে</span>
-          <button id="quickMsgFilteredBtn" class="text-link-btn">তালিকায় মেসেজ →</button>
+          <button id="quickMsgFilteredBtn" class="text-link-btn">তালিকায় SMS →</button>
         </div>
 
         <div id="teacherList" class="card-list"></div>
@@ -130,93 +149,137 @@
         </button>
       </section>
 
-      <!-- VIEW 2: MESSAGING -->
-      <section id="view-messages" class="view" aria-label="মেসেজ পাঠান">
-        <div class="panel-card">
-          <div class="panel-title-row">
-            <h2>বার্তা / মেসেজ পাঠান</h2>
-            <span class="badge badge-teal">SMS ও WhatsApp</span>
-          </div>
-          <p class="helper-text">
-            একাধিক শিক্ষককে একসাথে ফোনের নিজস্ব <strong>SMS</strong> অ্যাপে অথবা <strong>WhatsApp</strong>-এ আলাদাভাবে দ্রুত মেসেজ পাঠাতে পারবেন। কোনো সার্ভার খরচ নেই।
-          </p>
+      <!-- VIEW 2: MESSAGES (LIVE CHAT + SMS/WHATSAPP) -->
+      <section id="view-messages" class="view" aria-label="মেসেজ ও লাইভ চ্যাট">
+        <div class="subtab-bar" role="tablist">
+          <button class="subtab-btn active" data-msg-subtab="chat">
+            <span>💬 লাইভ গ্রুপ চ্যাট</span>
+          </button>
+          <button class="subtab-btn" data-msg-subtab="sms">
+            <span>📱 SMS / WhatsApp</span>
+          </button>
+        </div>
 
-          <!-- Mode tabs -->
-          <div class="segmented-control" role="tablist">
-            <button class="seg-btn active" data-msg-mode="subject">বিষয় অনুযায়ী</button>
-            <button class="seg-btn" data-msg-mode="custom">নির্বাচিত</button>
-            <button class="seg-btn" data-msg-mode="all">সকল শিক্ষক</button>
+        <!-- SUBTAB A: LIVE GROUP CHAT (Firebase Firestore) -->
+        <div id="msgSubtabChat" class="subtab-panel active">
+          <div id="chatSetupNotice" class="panel-card hidden">
+            <h3>লাইভ চ্যাট চালু করতে Firebase যুক্ত করুন</h3>
+            <p class="helper-text">
+              এখন অ্যাপটি <strong>লোকাল মোডে</strong> চলছে। <code>firebase-config.js</code>-এ আপনার ফ্রি Firebase কনফিগ বসালে (অথবা নিচের বাটনে পেস্ট করলে) সকল শিক্ষক অ্যাপের ভেতরেই রিয়েল-টাইম চ্যাট করতে পারবেন!
+            </p>
+            <div class="btn-grid">
+              <button id="openFbConfigFromChatBtn" class="btn btn-primary btn-sm">Firebase কনফিগ বসান</button>
+              <button id="switchToSmsSubtabBtn" class="btn btn-secondary btn-sm">SMS / WhatsApp ব্যবহার করুন</button>
+            </div>
           </div>
 
-          <!-- Subject selector -->
-          <div id="msgSubjectSelector" class="field-group">
-            <label for="msgSubjectSelect">বিষয় নির্বাচন করুন</label>
-            <select id="msgSubjectSelect" class="form-control"></select>
+          <div id="chatLoginPrompt" class="panel-card hidden">
+            <h3>গ্রুপ চ্যাটে অংশ নিতে লগইন করুন</h3>
+            <p class="helper-text">নিরাপত্তার জন্য শুধুমাত্র লগইনকৃত শিক্ষকরাই লাইভ চ্যাটে বার্তা পড়তে ও পাঠাতে পারবেন।</p>
+            <button id="chatLoginBtn" class="btn btn-primary btn-block">লগইন / অ্যাকাউন্ট খুলুন</button>
           </div>
 
-          <!-- Recipients preview & checklist -->
-          <div class="recipients-box">
-            <div class="recipients-header">
-              <span>প্রাপক তালিকা (<strong id="recipientCount">০</strong> জন)</span>
-              <div class="mini-actions">
-                <button type="button" id="selectAllRecipientsBtn" class="mini-link">সব টিক</button>
-                <button type="button" id="clearRecipientsBtn" class="mini-link">বাতিল</button>
+          <div id="liveChatContainer" class="chat-card">
+            <div class="chat-card-header">
+              <div>
+                <strong>শিক্ষক গ্রুপ চ্যাট</strong>
+                <div class="chat-sub" id="chatStatusSub">রিয়েল-টাইম বার্তা আদান-প্রদান</div>
               </div>
+              <button id="enableNotifyBtnChat" class="mini-pill-btn hidden">🔔 অ্যালার্ট</button>
             </div>
-            <div id="recipientChecklist" class="recipient-checklist"></div>
-          </div>
 
-          <!-- Templates -->
-          <div class="field-group">
-            <label>দ্রুত টেমপ্লেট (ট্যাপ করে বসান)</label>
-            <div id="templateChips" class="chip-wrap"></div>
-          </div>
+            <div id="chatMessagesList" class="chat-messages"></div>
 
-          <!-- Composer -->
-          <div class="field-group">
-            <label for="messageBodyInput">মেসেজের মূল বক্তব্য</label>
-            <textarea id="messageBodyInput" class="form-control" rows="5" placeholder="এখানে আপনার মেসেজ লিখুন..."></textarea>
-            <div class="counter-row">
-              <span id="smsCharCount">০ অক্ষর</span>
-              <span id="smsPartCount">১টি SMS (বাংলা ইউনিকোড: ৭০ অক্ষর/অংশ)</span>
-            </div>
-          </div>
-
-          <!-- Primary Send Buttons -->
-          <div class="btn-grid">
-            <button id="sendGroupSmsBtn" class="btn btn-primary">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-              <span>গ্রুপ SMS পাঠান</span>
-            </button>
-            <button id="copyMessageBtn" class="btn btn-secondary">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-              </svg>
-              <span>কপি করুন</span>
-            </button>
-          </div>
-          <div class="btn-row-single">
-            <button id="openWhatsAppQueueBtn" class="btn btn-whatsapp">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-              </svg>
-              <span>WhatsApp-এ একে একে পাঠান</span>
-            </button>
-            <button id="saveNoticeFromMsgBtn" class="btn btn-outline">
-              <span>নোটিশ বোর্ডে সংরক্ষণ করুন</span>
-            </button>
+            <form id="chatComposerForm" class="chat-composer">
+              <textarea id="chatInput" rows="1" maxlength="2000" placeholder="এখানে মেসেজ লিখুন..." required></textarea>
+              <button type="submit" id="chatSendBtn" class="chat-send-btn" aria-label="মেসেজ পাঠান">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="22" y1="2" x2="11" y2="13"/>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+              </button>
+            </form>
           </div>
         </div>
 
-        <!-- Message History -->
-        <div class="panel-card">
-          <div class="panel-title-row">
-            <h3>সাম্প্রতিক মেসেজ হিস্ট্রি</h3>
-            <button id="clearHistoryBtn" class="mini-link danger-link">সব মুছুন</button>
+        <!-- SUBTAB B: BULK SMS & WHATSAPP -->
+        <div id="msgSubtabSms" class="subtab-panel">
+          <div class="panel-card">
+            <div class="panel-title-row">
+              <h2>গ্রুপ SMS ও WhatsApp</h2>
+              <span class="badge badge-teal">সার্ভার খরচ নেই</span>
+            </div>
+            <p class="helper-text">
+              একাধিক শিক্ষককে একসাথে ফোনের নিজস্ব <strong>SMS</strong> অ্যাপে অথবা <strong>WhatsApp</strong>-এ আলাদাভাবে দ্রুত মেসেজ পাঠান।
+            </p>
+
+            <div class="segmented-control" role="tablist">
+              <button class="seg-btn active" data-msg-mode="subject">বিষয় অনুযায়ী</button>
+              <button class="seg-btn" data-msg-mode="custom">নির্বাচিত</button>
+              <button class="seg-btn" data-msg-mode="all">সকল শিক্ষক</button>
+            </div>
+
+            <div id="msgSubjectSelector" class="field-group">
+              <label for="msgSubjectSelect">বিষয় নির্বাচন করুন</label>
+              <select id="msgSubjectSelect" class="form-control"></select>
+            </div>
+
+            <div class="recipients-box">
+              <div class="recipients-header">
+                <span>প্রাপক তালিকা (<strong id="recipientCount">০</strong> জন)</span>
+                <div class="mini-actions">
+                  <button type="button" id="selectAllRecipientsBtn" class="mini-link">সব টিক</button>
+                  <button type="button" id="clearRecipientsBtn" class="mini-link">বাতিল</button>
+                </div>
+              </div>
+              <div id="recipientChecklist" class="recipient-checklist"></div>
+            </div>
+
+            <div class="field-group">
+              <label>দ্রুত টেমপ্লেট (ট্যাপ করে বসান)</label>
+              <div id="templateChips" class="chip-wrap"></div>
+            </div>
+
+            <div class="field-group">
+              <label for="messageBodyInput">মেসেজের মূল বক্তব্য</label>
+              <textarea id="messageBodyInput" class="form-control" rows="4" placeholder="এখানে আপনার মেসেজ লিখুন..."></textarea>
+              <div class="counter-row">
+                <span id="smsCharCount">০ অক্ষর</span>
+                <span id="smsPartCount">০টি SMS (বাংলা ইউনিকোড: ৭০ অক্ষর/অংশ)</span>
+              </div>
+            </div>
+
+            <div class="btn-grid">
+              <button id="sendGroupSmsBtn" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+                <span>গ্রুপ SMS পাঠান</span>
+              </button>
+              <button id="copyMessageBtn" class="btn btn-secondary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                <span>কপি করুন</span>
+              </button>
+            </div>
+            <div class="btn-row-single">
+              <button id="openWhatsAppQueueBtn" class="btn btn-whatsapp">
+                <span>WhatsApp-এ একে একে পাঠান</span>
+              </button>
+              <button id="saveNoticeFromMsgBtn" class="btn btn-outline">
+                <span>নোটিশ বোর্ডে সংরক্ষণ করুন</span>
+              </button>
+            </div>
           </div>
-          <div id="messageHistoryList" class="history-list"></div>
+
+          <div class="panel-card">
+            <div class="panel-title-row">
+              <h3>সাম্প্রতিক SMS হিস্ট্রি</h3>
+              <button id="clearHistoryBtn" class="mini-link danger-link">সব মুছুন</button>
+            </div>
+            <div id="messageHistoryList" class="history-list"></div>
+          </div>
         </div>
       </section>
 
@@ -243,6 +306,49 @@
 
       <!-- VIEW 4: MANAGE / SETTINGS -->
       <section id="view-manage" class="view" aria-label="পরিচালনা ও সেটিংস">
+        <!-- Account & Admin Auth -->
+        <div class="panel-card" id="accountCard">
+          <div class="panel-title-row">
+            <h2>অ্যাকাউন্ট ও লগইন</h2>
+            <span id="roleBadge" class="badge badge-slate">লোকাল</span>
+          </div>
+          <div id="accountSignedOutBox">
+            <p class="helper-text">Firebase যুক্ত থাকলে শিক্ষক হিসেবে লাইভ চ্যাট ও নোটিশ পেতে এবং অ্যাডমিন হিসেবে তথ্য হালনাগাদ করতে লগইন করুন।</p>
+            <button id="openAuthModalBtn" class="btn btn-primary btn-block">লগইন / নতুন অ্যাকাউন্ট খুলুন</button>
+          </div>
+          <div id="accountSignedInBox" class="hidden">
+            <div class="account-summary">
+              <div id="accountAvatar" class="avatar" style="background:#0f766e">শি</div>
+              <div style="min-width:0;flex:1">
+                <strong id="accountNameText" class="account-name">শিক্ষক</strong>
+                <div id="accountEmailText" class="account-email">email@example.com</div>
+              </div>
+            </div>
+            <div class="btn-grid mt-12">
+              <button id="signOutBtn" class="btn btn-secondary btn-sm">লগআউট</button>
+              <button id="deleteAccountBtn" class="btn btn-danger-outline btn-sm">অ্যাকাউন্ট মুছুন</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Firebase Cloud Sync Status -->
+        <div class="panel-card">
+          <div class="panel-title-row">
+            <h2>লাইভ সিঙ্ক (Firebase)</h2>
+            <span id="fbStatusBadge" class="badge badge-warn">সংযুক্ত নয়</span>
+          </div>
+          <p id="fbStatusDesc" class="helper-text">
+            বিনামূল্যের Firebase যুক্ত করলে লাইভ ডিরেক্টরি, রিয়েল-টাইম গ্রুপ চ্যাট ও পুশ নোটিশ চালু হবে। বিস্তারিত: <code>FIREBASE_SETUP.md</code>
+          </p>
+          <div class="btn-grid">
+            <button id="openFbConfigBtn" class="btn btn-secondary btn-sm">কনফিগ সেট/দেখুন</button>
+            <button id="enableNotificationsBtn" class="btn btn-outline btn-sm">🔔 অ্যালার্ট চালু</button>
+          </div>
+          <div id="adminSeedRow" class="btn-row-single hidden">
+            <button id="seedToFirestoreBtn" class="btn btn-primary btn-sm">লোকাল/নমুনা ডেটা Firebase-এ আপলোড করুন</button>
+          </div>
+        </div>
+
         <!-- College Profile -->
         <div class="panel-card">
           <h2>কলেজের তথ্য</h2>
@@ -261,7 +367,7 @@
         <div class="panel-card">
           <h2>ডিরেক্টরি ডেটা পরিচালনা</h2>
           <p class="helper-text">
-            আপনার পরিবর্তনগুলো এই ফোনে সংরক্ষিত থাকে। সবার ফোনে আপডেট দিতে <strong>teachers.json এক্সপোর্ট</strong> করে GitHub-এর <code>teachers.json</code> ফাইলে রিপ্লেস করুন।
+            ব্যাকআপ নিতে বা GitHub-এর <code>teachers.json</code> ফাইলে আপডেট করতে নিচের বাটনগুলো ব্যবহার করুন।
           </p>
           <div class="action-grid">
             <button id="manageAddTeacherBtn" class="action-tile">
@@ -272,7 +378,7 @@
             <button id="exportJsonBtn" class="action-tile">
               <span class="tile-emoji">📦</span>
               <strong>teachers.json এক্সপোর্ট</strong>
-              <small>GitHub-এ আপলোডের জন্য</small>
+              <small>ব্যাকআপ / GitHub</small>
             </button>
             <button id="importJsonBtn" class="action-tile">
               <span class="tile-emoji">📥</span>
@@ -292,15 +398,14 @@
           </div>
         </div>
 
-        <!-- Android / GitHub Guide Inside App -->
+        <!-- Privacy Policy & Install -->
         <div class="panel-card">
-          <h2>Android ফোনে ইনস্টল করুন</h2>
-          <ol class="guide-steps">
-            <li>GitHub রিপোজিটরিতে সব ফাইল (একই মূল ফোল্ডারে) আপলোড করুন।</li>
-            <li><strong>Settings → Pages</strong>-এ গিয়ে Branch হিসেবে <code>main</code> সিলেক্ট করে Save করুন।</li>
-            <li>লিংকটি Android ফোনের <strong>Chrome</strong> ব্রাউজারে খুলে <strong>⋮ → "Install app"</strong> চাপুন।</li>
-          </ol>
-          <button id="installBtnManage" class="btn btn-primary btn-block hidden">এখনই ফোনে অ্যাপ ইনস্টল করুন</button>
+          <h2>অ্যাপ তথ্য ও গোপনীয়তা</h2>
+          <p class="helper-text">Play Store নীতিমালা অনুযায়ী গোপনীয়তা নীতি ও অ্যাকাউন্ট মুছে ফেলার সুবিধা যুক্ত রয়েছে।</p>
+          <div class="btn-grid">
+            <a href="./privacy-policy.html" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Privacy Policy</a>
+            <button id="installBtnManage" class="btn btn-primary btn-sm hidden">অ্যাপ ইনস্টল করুন</button>
+          </div>
         </div>
 
         <div class="panel-card info-footer">
@@ -320,12 +425,14 @@
         <span>ডিরেক্টরি</span>
       </button>
       <button class="nav-item" data-view="messages">
+        <span class="nav-badge hidden" id="navChatBadge">0</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
         </svg>
         <span>মেসেজ</span>
       </button>
       <button class="nav-item" data-view="notices">
+        <span class="nav-badge hidden" id="navNoticeBadge">0</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
           <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
@@ -360,12 +467,10 @@
       </div>
       <form id="teacherForm" class="modal-form">
         <input type="hidden" id="tfId" />
-
         <div class="field-group">
           <label for="tfName">নাম *</label>
           <input type="text" id="tfName" class="form-control" required placeholder="যেমন: মো. আবদুল করিম" />
         </div>
-
         <div class="field-group">
           <label for="tfDesignation">পদবী *</label>
           <input type="text" id="tfDesignation" class="form-control" required list="designationList" placeholder="যেমন: সহকারী অধ্যাপক" />
@@ -378,7 +483,6 @@
             <option value="প্রভাষক"></option>
           </datalist>
         </div>
-
         <div class="field-group">
           <label for="tfSubject">বিষয় *</label>
           <input type="text" id="tfSubject" class="form-control" required list="subjectList" placeholder="যেমন: শিক্ষা, বাংলা, ইংরেজি" />
@@ -402,7 +506,6 @@
             <option value="গ্রন্থাগার বিজ্ঞান"></option>
           </datalist>
         </div>
-
         <div class="form-grid-2">
           <div class="field-group">
             <label for="tfPhone">মোবাইল নম্বর *</label>
@@ -419,7 +522,6 @@
             </select>
           </div>
         </div>
-
         <div class="btn-grid mt-12">
           <button type="button" class="btn btn-secondary" data-close-modal="teacherFormModal">বাতিল</button>
           <button type="submit" class="btn btn-primary">সংরক্ষণ করুন</button>
@@ -491,9 +593,81 @@
     </div>
   </div>
 
+  <!-- MODAL: FIREBASE AUTH (LOGIN / REGISTER) -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 id="authModalTitle">লগইন করুন</h3>
+        <button class="close-modal-btn" data-close-modal="authModal" aria-label="বন্ধ করুন">✕</button>
+      </div>
+      <div class="segmented-control" style="grid-template-columns:1fr 1fr">
+        <button type="button" class="seg-btn active" data-auth-tab="login">লগইন</button>
+        <button type="button" class="seg-btn" data-auth-tab="register">নতুন অ্যাকাউন্ট</button>
+      </div>
+      <form id="authForm" class="modal-form">
+        <div class="field-group hidden" id="authNameGroup">
+          <label for="authNameInput">আপনার পূর্ণ নাম *</label>
+          <input type="text" id="authNameInput" class="form-control" placeholder="যেমন: মো. রফিকুল ইসলাম" />
+        </div>
+        <div class="field-group">
+          <label for="authEmailInput">ইমেইল ঠিকানা *</label>
+          <input type="email" id="authEmailInput" class="form-control" required placeholder="teacher@example.com" />
+        </div>
+        <div class="field-group">
+          <label for="authPasswordInput">পাসওয়ার্ড *</label>
+          <input type="password" id="authPasswordInput" class="form-control" required minlength="6" placeholder="কমপক্ষে ৬ অক্ষর" />
+        </div>
+        <p id="authErrorMsg" class="auth-error hidden"></p>
+        <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-block">লগইন করুন</button>
+      </form>
+      <button type="button" id="forgotPasswordBtn" class="text-link-btn" style="display:block;margin:10px auto 0">পাসওয়ার্ড ভুলে গেছেন?</button>
+    </div>
+  </div>
+
+  <!-- MODAL: FIREBASE CONFIG SETUP (Optional in-app test) -->
+  <div id="firebaseConfigModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fbConfigModalTitle">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 id="fbConfigModalTitle">Firebase কনফিগারেশন</h3>
+        <button class="close-modal-btn" data-close-modal="firebaseConfigModal" aria-label="বন্ধ করুন">✕</button>
+      </div>
+      <p class="helper-text">
+        সবার ফোনে স্থায়ীভাবে চালু করতে <code>firebase-config.js</code> ফাইলে মান বসিয়ে GitHub-এ আপলোড করুন। শুধু এই ফোনে পরীক্ষা করতে চাইলে নিচে Firebase JSON কনফিগ পেস্ট করে সংরক্ষণ করুন।
+      </p>
+      <form id="fbConfigForm">
+        <div class="field-group">
+          <label for="fbConfigTextarea">Firebase Config (JSON)</label>
+          <textarea id="fbConfigTextarea" class="form-control" rows="7" style="font-family:monospace;font-size:0.8rem" placeholder='{
+  "apiKey": "...",
+  "authDomain": "...",
+  "projectId": "...",
+  "storageBucket": "...",
+  "messagingSenderId": "...",
+  "appId": "..."
+}'></textarea>
+        </div>
+        <div class="field-group">
+          <label for="fbAdminEmailsInput">অ্যাডমিন ইমেইল (কমা দিয়ে)</label>
+          <input type="text" id="fbAdminEmailsInput" class="form-control" placeholder="principal@gmail.com" />
+        </div>
+        <div class="btn-grid mt-12">
+          <button type="button" id="clearFbConfigBtn" class="btn btn-danger-outline btn-sm">লোকাল কনফিগ মুছুন</button>
+          <button type="submit" class="btn btn-primary btn-sm">সংরক্ষণ ও রিলোড</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <!-- Firebase Compat SDK (v11.10.0) + Local Config + App -->
+  <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js"></script>
+  <script src="./firebase-config.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

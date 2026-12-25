@@ -1,20 +1,24 @@
 /* ==========================================================
    সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর — শিক্ষক ডিরেক্টরি (app.js)
    5 fields: নাম, পদবী, বিষয়, মোবাইল নম্বর, রক্তের গ্রুপ
-   Flat-root paths for hassle-free GitHub Pages & Android APK
+   Hybrid Mode: Firebase Live Sync & Chat + Local/GitHub Fallback
    ========================================================== */
 
 'use strict';
 
 const STORAGE_KEYS = {
-  TEACHERS: 'ttcr_teachers_v2',
-  TEACHERS_MODIFIED: 'ttcr_teachers_modified_v2',
-  COLLEGE_INFO: 'ttcr_college_info_v2',
-  NOTICES: 'ttcr_notices_v2',
-  NOTICES_MODIFIED: 'ttcr_notices_modified_v2',
-  FAVORITES: 'ttcr_favorites_v2',
-  HISTORY: 'ttcr_msg_history_v2',
-  THEME: 'ttcr_theme_v2'
+  TEACHERS: 'ttcr_teachers_v3',
+  TEACHERS_MODIFIED: 'ttcr_teachers_modified_v3',
+  COLLEGE_INFO: 'ttcr_college_info_v3',
+  NOTICES: 'ttcr_notices_v3',
+  NOTICES_MODIFIED: 'ttcr_notices_modified_v3',
+  FAVORITES: 'ttcr_favorites_v3',
+  HISTORY: 'ttcr_msg_history_v3',
+  THEME: 'ttcr_theme_v3',
+  FB_OVERRIDE: 'ttcr_fb_config_override_v3',
+  FB_ADMINS_OVERRIDE: 'ttcr_fb_admins_override_v3',
+  LAST_CHAT_SEEN: 'ttcr_last_chat_seen_v3',
+  LAST_NOTICE_SEEN: 'ttcr_last_notice_seen_v3'
 };
 
 const AVATAR_COLORS = [
@@ -46,23 +50,43 @@ const MESSAGE_TEMPLATES = [
   }
 ];
 
+const fb = {
+  enabled: false,
+  app: null,
+  auth: null,
+  db: null,
+  user: null,
+  userProfile: null,
+  isAdmin: false,
+  adminEmails: [],
+  unsubs: [],
+  teachersReady: false,
+  noticesReady: false,
+  messagesReady: false
+};
+
 const state = {
   collegeName: 'সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর',
   collegeSubtitle: 'শিক্ষক ডিরেক্টরি ও যোগাযোগ অ্যাপ',
   teachers: [],
   notices: [],
+  chatMessages: [],
   favorites: new Set(),
   history: [],
   activeView: 'directory',
-  selectedSubject: '', // '' = all, '__FAV__' = favorites
+  msgSubtab: 'chat', // 'chat' | 'sms'
+  authTab: 'login',  // 'login' | 'register'
+  selectedSubject: '',
   searchQuery: '',
   bloodFilter: '',
   sortBy: 'role',
-  msgMode: 'subject', // 'subject' | 'custom' | 'all'
+  msgMode: 'subject',
   msgSubject: '',
   selectedRecipients: new Set(),
   noticeCat: '',
   waSentIds: new Set(),
+  unreadChat: 0,
+  unreadNotices: 0,
   deferredInstallPrompt: null,
   dataSourceLabel: 'teachers.json'
 };
@@ -116,13 +140,11 @@ function inferRoleOrder(designation) {
 }
 
 function normalizeTeacherRecord(t, fallbackId) {
-  const designation = String(t.designation || 'শিক্ষক').trim();
-  const subject = String(t.subject || t.department || 'সাধারণ').trim();
   return {
     id: t.id || fallbackId,
     name: String(t.name || 'নাম নেই').trim(),
-    designation,
-    subject,
+    designation: String(t.designation || 'শিক্ষক').trim(),
+    subject: String(t.subject || t.department || 'সাধারণ').trim(),
     phone: String(t.phone || '').trim(),
     bloodGroup: String(t.bloodGroup || '').trim()
   };
@@ -154,9 +176,7 @@ function showToast(message) {
   toast.textContent = message;
   toast.classList.remove('hidden');
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => {
-    toast.classList.add('hidden');
-  }, 2600);
+  showToast._timer = setTimeout(() => toast.classList.add('hidden'), 2800);
 }
 
 function copyText(text, successMsg = 'কপি করা হয়েছে!') {
@@ -221,11 +241,37 @@ function formatDateBn(isoDate) {
   return toBnDigits(`${d}-${m}-${y}`);
 }
 
+function formatTimeBn(ts) {
+  if (!ts) return '';
+  const date = typeof ts === 'object' && typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('bn-BD', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
+}
+
+function toMillis(ts) {
+  if (!ts) return 0;
+  if (typeof ts === 'number') return ts;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  const d = new Date(ts).getTime();
+  return Number.isNaN(d) ? 0 : d;
+}
+
 function isGsm7(text) {
   return /^[\x00-\x7F\n\r]*$/.test(text);
 }
 
-/* ---------------- Icons (inline SVG) ---------------- */
+function canEditDirectory() {
+  return !fb.enabled || fb.isAdmin;
+}
+
+function triggerBrowserNotification(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    new Notification(title, { body: String(body || '').slice(0, 120), icon: './icon-192.png' });
+  } catch {
+    // Ignore on WebViews that block direct Notification constructor
+  }
+}
 
 const ICONS = {
   call: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
@@ -234,12 +280,202 @@ const ICONS = {
   phone: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`
 };
 
+/* ---------------- Firebase Initialization ---------------- */
+
+function getEffectiveFirebaseConfig() {
+  const override = loadJson(STORAGE_KEYS.FB_OVERRIDE, null);
+  const fileCfg = window.TTC_FIREBASE_CONFIG || {};
+  const cfg = (override && override.apiKey && override.projectId) ? override : fileCfg;
+  const overrideAdmins = loadJson(STORAGE_KEYS.FB_ADMINS_OVERRIDE, null);
+  const fileAdmins = Array.isArray(window.TTC_ADMIN_EMAILS) ? window.TTC_ADMIN_EMAILS : [];
+  const admins = (Array.isArray(overrideAdmins) && overrideAdmins.length) ? overrideAdmins : fileAdmins;
+  return {
+    cfg,
+    admins: admins.map((e) => String(e).trim().toLowerCase()).filter(Boolean),
+    isOverride: Boolean(override && override.apiKey && override.projectId)
+  };
+}
+
+function initFirebaseIfConfigured() {
+  const { cfg, admins } = getEffectiveFirebaseConfig();
+  fb.adminEmails = admins;
+
+  if (!cfg || !cfg.apiKey || !cfg.projectId || typeof window.firebase === 'undefined') {
+    fb.enabled = false;
+    return false;
+  }
+
+  try {
+    fb.app = window.firebase.apps && window.firebase.apps.length
+      ? window.firebase.app()
+      : window.firebase.initializeApp(cfg);
+    fb.auth = window.firebase.auth();
+    fb.db = window.firebase.firestore();
+    fb.db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    fb.enabled = true;
+    state.dataSourceLabel = `Firebase লাইভ (${cfg.projectId})`;
+    return true;
+  } catch (err) {
+    console.warn('Firebase init failed:', err);
+    fb.enabled = false;
+    return false;
+  }
+}
+
+function clearFirestoreListeners() {
+  fb.unsubs.forEach((fn) => {
+    try { fn(); } catch {}
+  });
+  fb.unsubs = [];
+  fb.teachersReady = false;
+  fb.noticesReady = false;
+  fb.messagesReady = false;
+}
+
+async function resolveAdminStatus(user) {
+  if (!user) return false;
+  const email = String(user.email || '').trim().toLowerCase();
+  if (email && fb.adminEmails.includes(email)) return true;
+  try {
+    const [adminDoc, userDoc] = await Promise.all([
+      email ? fb.db.collection('admins').doc(email).get() : Promise.resolve(null),
+      fb.db.collection('users').doc(user.uid).get()
+    ]);
+    if (adminDoc && adminDoc.exists) return true;
+    if (userDoc && userDoc.exists) {
+      fb.userProfile = userDoc.data();
+      return fb.userProfile.role === 'admin';
+    }
+  } catch {
+    // Fallback to client list only
+  }
+  return false;
+}
+
+function startFirestoreListeners() {
+  clearFirestoreListeners();
+  if (!fb.enabled) return;
+
+  const canRead = Boolean(fb.user) || window.TTC_ALLOW_PUBLIC_READ === true;
+  if (!canRead) return;
+
+  // 1. College metadata
+  fb.unsubs.push(
+    fb.db.collection('meta').doc('college').onSnapshot((doc) => {
+      if (doc.exists) {
+        const d = doc.data();
+        if (d.collegeName) state.collegeName = d.collegeName;
+        if (d.collegeSubtitle !== undefined) state.collegeSubtitle = d.collegeSubtitle;
+        renderHeader();
+        renderSettingsForm();
+      }
+    }, () => {})
+  );
+
+  // 2. Teachers live sync
+  fb.unsubs.push(
+    fb.db.collection('teachers').onSnapshot((snap) => {
+      state.teachers = snap.docs.map((d) => normalizeTeacherRecord({ id: d.id, ...d.data() }, d.id));
+      saveJson(STORAGE_KEYS.TEACHERS, state.teachers);
+      fb.teachersReady = true;
+      renderHeader();
+      renderSubjectChips();
+      renderTeacherList();
+      renderMessagingControls();
+    }, (err) => {
+      if (err.code === 'permission-denied') {
+        showToast('ডিরেক্টরি দেখতে লগইন করুন।');
+      }
+    })
+  );
+
+  // 3. Notices live sync + unread alert
+  fb.unsubs.push(
+    fb.db.collection('notices').orderBy('createdAt', 'desc').onSnapshot((snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const lastSeen = Number(localStorage.getItem(STORAGE_KEYS.LAST_NOTICE_SEEN) || 0);
+      if (fb.noticesReady && state.activeView !== 'notices') {
+        snap.docChanges().forEach((change) => {
+          if (change.type === 'added') {
+            const n = change.doc.data();
+            state.unreadNotices += 1;
+            showToast(`নতুন নোটিশ: ${n.title || ''}`);
+            triggerBrowserNotification('নতুন নোটিশ — টিটিসি রংপুর', n.title || n.body);
+          }
+        });
+      } else if (!fb.noticesReady && lastSeen > 0) {
+        state.unreadNotices = list.filter((n) => toMillis(n.createdAt) > lastSeen).length;
+      }
+      state.notices = list;
+      saveJson(STORAGE_KEYS.NOTICES, list);
+      fb.noticesReady = true;
+      renderHeader();
+      renderNotices();
+      renderBadges();
+    }, () => {})
+  );
+
+  // 4. Group chat live sync (only signed-in users)
+  if (fb.user) {
+    fb.unsubs.push(
+      fb.db.collection('messages').orderBy('createdAt', 'asc').limitToLast(150).onSnapshot((snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const lastSeen = Number(localStorage.getItem(STORAGE_KEYS.LAST_CHAT_SEEN) || 0);
+        const viewingChat = state.activeView === 'messages' && state.msgSubtab === 'chat';
+
+        if (fb.messagesReady && !viewingChat) {
+          snap.docChanges().forEach((change) => {
+            if (change.type === 'added') {
+              const m = change.doc.data();
+              if (m.senderUid !== fb.user.uid) {
+                state.unreadChat += 1;
+                showToast(`${m.senderName || 'শিক্ষক'}: ${String(m.text || '').slice(0, 42)}`);
+                triggerBrowserNotification(
+                  `${m.senderName || 'শিক্ষক'} (টিটিসি রংপুর)`,
+                  m.text || ''
+                );
+              }
+            }
+          });
+        } else if (!fb.messagesReady && lastSeen > 0 && !viewingChat) {
+          state.unreadChat = list.filter(
+            (m) => m.senderUid !== fb.user.uid && toMillis(m.createdAt) > lastSeen
+          ).length;
+        }
+
+        state.chatMessages = list;
+        fb.messagesReady = true;
+        renderChatMessages(viewingChat);
+        renderBadges();
+      }, () => {})
+    );
+  }
+}
+
 /* ---------------- Initialization ---------------- */
 
 async function initApp() {
   initTheme();
   loadLocalMeta();
-  await Promise.all([loadTeachers(), loadNotices()]);
+  initFirebaseIfConfigured();
+
+  if (fb.enabled) {
+    fb.auth.onAuthStateChanged(async (user) => {
+      fb.user = user || null;
+      fb.userProfile = null;
+      if (user) {
+        fb.isAdmin = await resolveAdminStatus(user);
+      } else {
+        fb.isAdmin = false;
+      }
+      renderAuthUI();
+      startFirestoreListeners();
+      renderAll();
+    });
+  } else {
+    await Promise.all([loadLocalTeachers(), loadLocalNotices()]);
+  }
+
   bindEvents();
   renderAll();
   registerServiceWorker();
@@ -276,14 +512,14 @@ function loadLocalMeta() {
   }
 }
 
-async function loadTeachers() {
+async function loadLocalTeachers() {
   const modified = localStorage.getItem(STORAGE_KEYS.TEACHERS_MODIFIED) === 'true';
   const cached = loadJson(STORAGE_KEYS.TEACHERS, null);
   const savedInfo = loadJson(STORAGE_KEYS.COLLEGE_INFO, null);
 
   if (modified && Array.isArray(cached)) {
     state.teachers = cached.map((t, i) => normalizeTeacherRecord(t, `t-${i + 1}`));
-    state.dataSourceLabel = 'ফোনে সংরক্ষিত কাস্টম ডেটা (এক্সপোর্ট করে GitHub-এ দিন)';
+    state.dataSourceLabel = 'ফোনে সংরক্ষিত লোকাল ডেটা';
     return;
   }
 
@@ -298,19 +534,14 @@ async function loadTeachers() {
       if (data.collegeSubtitle) state.collegeSubtitle = data.collegeSubtitle;
     }
     saveJson(STORAGE_KEYS.TEACHERS, state.teachers);
-    state.dataSourceLabel = 'অনলাইন ডেটা (teachers.json)';
+    state.dataSourceLabel = 'GitHub/লোকাল (teachers.json)';
   } catch {
-    if (Array.isArray(cached)) {
-      state.teachers = cached.map((t, i) => normalizeTeacherRecord(t, `t-${i + 1}`));
-      state.dataSourceLabel = 'ক্যাশকৃত ডেটা (অফলাইন)';
-    } else {
-      state.teachers = [];
-      state.dataSourceLabel = 'ডেটা লোড করা যায়নি';
-    }
+    state.teachers = Array.isArray(cached) ? cached.map((t, i) => normalizeTeacherRecord(t, `t-${i + 1}`)) : [];
+    state.dataSourceLabel = 'অফলাইন ক্যাশ';
   }
 }
 
-async function loadNotices() {
+async function loadLocalNotices() {
   const modified = localStorage.getItem(STORAGE_KEYS.NOTICES_MODIFIED) === 'true';
   const cached = loadJson(STORAGE_KEYS.NOTICES, null);
   if (modified && Array.isArray(cached)) {
@@ -340,8 +571,12 @@ function getSubjects() {
 
 function renderAll() {
   renderHeader();
+  renderAuthUI();
+  renderBadges();
   renderSubjectChips();
   renderTeacherList();
+  renderChatVisibilityAndState();
+  renderChatMessages(false);
   renderMessagingControls();
   renderTemplates();
   renderHistory();
@@ -356,6 +591,96 @@ function renderHeader() {
   document.getElementById('statTotalSubjects').textContent = toBnDigits(getSubjects().length);
   document.getElementById('statTotalNotices').textContent = toBnDigits(state.notices.length);
   document.getElementById('dataSourceText').textContent = `ডেটা উৎস: ${state.dataSourceLabel}`;
+
+  const liveBadge = document.getElementById('liveModeBadge');
+  if (fb.enabled) {
+    liveBadge.textContent = '● Firebase লাইভ';
+    liveBadge.className = 'sync-pill sync-live';
+  } else {
+    liveBadge.textContent = '● লোকাল মোড';
+    liveBadge.className = 'sync-pill sync-local';
+  }
+}
+
+function renderAuthUI() {
+  const needLoginGate = fb.enabled && !fb.user && window.TTC_ALLOW_PUBLIC_READ !== true;
+  document.getElementById('authGateCard').classList.toggle('hidden', !needLoginGate);
+
+  const userLabel = document.getElementById('headerUserLabel');
+  const roleBadge = document.getElementById('roleBadge');
+  const signedOutBox = document.getElementById('accountSignedOutBox');
+  const signedInBox = document.getElementById('accountSignedInBox');
+  const fabAdd = document.getElementById('fabAddTeacher');
+  const addNoticeBtn = document.getElementById('addNoticeBtn');
+  const adminSeedRow = document.getElementById('adminSeedRow');
+  const fbBadge = document.getElementById('fbStatusBadge');
+  const fbDesc = document.getElementById('fbStatusDesc');
+
+  if (fb.enabled) {
+    fbBadge.textContent = 'সংযুক্ত ✓';
+    fbBadge.className = 'badge badge-teal';
+    fbDesc.textContent = `লাইভ Firestore ও Authentication চালু আছে।`;
+  } else {
+    fbBadge.textContent = 'সংযুক্ত নয়';
+    fbBadge.className = 'badge badge-warn';
+    fbDesc.innerHTML = 'বিনামূল্যের Firebase যুক্ত করলে লাইভ ডিরেক্টরি, রিয়েল-টাইম গ্রুপ চ্যাট ও পুশ নোটিশ চালু হবে। বিস্তারিত: <code>FIREBASE_SETUP.md</code>';
+  }
+
+  if (fb.enabled && fb.user) {
+    const displayName = fb.user.displayName || (fb.userProfile && fb.userProfile.name) || fb.user.email || 'শিক্ষক';
+    userLabel.textContent = fb.isAdmin ? `অ্যাডমিন · ${displayName.split(' ')[0]}` : displayName.split(' ')[0];
+    roleBadge.textContent = fb.isAdmin ? 'অ্যাডমিন' : 'শিক্ষক';
+    roleBadge.className = fb.isAdmin ? 'badge badge-teal' : 'badge badge-info';
+    signedOutBox.classList.add('hidden');
+    signedInBox.classList.remove('hidden');
+    document.getElementById('accountAvatar').textContent = getInitials(displayName);
+    document.getElementById('accountAvatar').style.background = getAvatarColor(fb.user.uid);
+    document.getElementById('accountNameText').textContent = displayName;
+    document.getElementById('accountEmailText').textContent = fb.user.email || '';
+  } else {
+    userLabel.textContent = fb.enabled ? 'লগইন করুন' : 'লোকাল অ্যাডমিন';
+    roleBadge.textContent = fb.enabled ? 'লগইন নেই' : 'লোকাল মোড';
+    roleBadge.className = 'badge badge-slate';
+    signedOutBox.classList.remove('hidden');
+    signedInBox.classList.add('hidden');
+  }
+
+  const editable = canEditDirectory();
+  fabAdd.classList.toggle('hidden', !editable);
+  addNoticeBtn.classList.toggle('hidden', !editable);
+  adminSeedRow.classList.toggle('hidden', !(fb.enabled && fb.isAdmin));
+
+  renderChatVisibilityAndState();
+  updateNotifyButtonVisibility();
+}
+
+function updateNotifyButtonVisibility() {
+  const supported = 'Notification' in window;
+  const granted = supported && Notification.permission === 'granted';
+  const btnChat = document.getElementById('enableNotifyBtnChat');
+  const btnManage = document.getElementById('enableNotificationsBtn');
+  if (btnChat) btnChat.classList.toggle('hidden', !supported || granted || !fb.enabled);
+  if (btnManage) {
+    btnManage.textContent = granted ? '🔔 অ্যালার্ট চালু আছে' : '🔔 অ্যালার্ট চালু';
+    btnManage.disabled = !supported || granted;
+  }
+}
+
+function renderBadges() {
+  const chatBadge = document.getElementById('navChatBadge');
+  const noticeBadge = document.getElementById('navNoticeBadge');
+  if (state.unreadChat > 0) {
+    chatBadge.textContent = state.unreadChat > 99 ? '99+' : toBnDigits(state.unreadChat);
+    chatBadge.classList.remove('hidden');
+  } else {
+    chatBadge.classList.add('hidden');
+  }
+  if (state.unreadNotices > 0) {
+    noticeBadge.textContent = state.unreadNotices > 99 ? '99+' : toBnDigits(state.unreadNotices);
+    noticeBadge.classList.remove('hidden');
+  } else {
+    noticeBadge.classList.add('hidden');
+  }
 }
 
 function renderSubjectChips() {
@@ -385,9 +710,7 @@ function getFilteredTeachers() {
   });
 
   filtered.sort((a, b) => {
-    if (state.sortBy === 'name') {
-      return a.name.localeCompare(b.name, 'bn');
-    }
+    if (state.sortBy === 'name') return a.name.localeCompare(b.name, 'bn');
     if (state.sortBy === 'subject') {
       const s = a.subject.localeCompare(b.subject, 'bn');
       if (s !== 0) return s;
@@ -457,6 +780,7 @@ function openTeacherDetail(id) {
   const telHref = normalizePhone(t.phone);
   const smsHref = phoneForSms(t.phone);
   const waDigits = phoneForWhatsApp(t.phone);
+  const editable = canEditDirectory();
 
   document.getElementById('teacherDetailContent').innerHTML = `
     <div class="detail-hero">
@@ -479,26 +803,11 @@ function openTeacherDetail(id) {
     </div>
 
     <div class="detail-info-grid">
-      <div class="detail-row">
-        <span class="detail-label">নাম</span>
-        <span class="detail-value">${escapeHtml(t.name)}</span>
-      </div>
-      <div class="detail-row">
-        <span class="detail-label">পদবী</span>
-        <span class="detail-value">${escapeHtml(t.designation)}</span>
-      </div>
-      <div class="detail-row">
-        <span class="detail-label">বিষয়</span>
-        <span class="detail-value">${escapeHtml(t.subject)}</span>
-      </div>
-      <div class="detail-row">
-        <span class="detail-label">মোবাইল নম্বর</span>
-        <span class="detail-value ltr-val">${escapeHtml(t.phone || 'নম্বর নেই')}</span>
-      </div>
-      <div class="detail-row">
-        <span class="detail-label">রক্তের গ্রুপ</span>
-        <span class="detail-value ltr-val">${escapeHtml(t.bloodGroup || 'দেওয়া নেই')}</span>
-      </div>
+      <div class="detail-row"><span class="detail-label">নাম</span><span class="detail-value">${escapeHtml(t.name)}</span></div>
+      <div class="detail-row"><span class="detail-label">পদবী</span><span class="detail-value">${escapeHtml(t.designation)}</span></div>
+      <div class="detail-row"><span class="detail-label">বিষয়</span><span class="detail-value">${escapeHtml(t.subject)}</span></div>
+      <div class="detail-row"><span class="detail-label">মোবাইল নম্বর</span><span class="detail-value ltr-val">${escapeHtml(t.phone || 'নম্বর নেই')}</span></div>
+      <div class="detail-row"><span class="detail-label">রক্তের গ্রুপ</span><span class="detail-value ltr-val">${escapeHtml(t.bloodGroup || 'দেওয়া নেই')}</span></div>
     </div>
 
     <div class="btn-grid">
@@ -506,12 +815,14 @@ function openTeacherDetail(id) {
       <button type="button" class="btn btn-secondary btn-sm" data-detail-action="vcard" data-id="${escapeHtml(t.id)}">ফোনে সেভ (vCard)</button>
     </div>
     <div class="btn-row-single">
-      <button type="button" class="btn btn-outline btn-sm" data-detail-action="quick-msg" data-id="${escapeHtml(t.id)}">টেমপ্লেট মেসেজ পাঠান</button>
+      <button type="button" class="btn btn-outline btn-sm" data-detail-action="quick-msg" data-id="${escapeHtml(t.id)}">SMS টেমপ্লেট পাঠান</button>
     </div>
-    <div class="btn-grid mt-12">
-      <button type="button" class="btn btn-secondary btn-sm" data-detail-action="edit" data-id="${escapeHtml(t.id)}">সম্পাদনা করুন</button>
-      <button type="button" class="btn btn-danger-outline btn-sm" data-detail-action="delete" data-id="${escapeHtml(t.id)}">তালিকা থেকে মুছুন</button>
-    </div>
+    ${editable ? `
+      <div class="btn-grid mt-12">
+        <button type="button" class="btn btn-secondary btn-sm" data-detail-action="edit" data-id="${escapeHtml(t.id)}">সম্পাদনা করুন</button>
+        <button type="button" class="btn btn-danger-outline btn-sm" data-detail-action="delete" data-id="${escapeHtml(t.id)}">তালিকা থেকে মুছুন</button>
+      </div>
+    ` : ''}
   `;
   openModal('teacherDetailModal');
 }
@@ -533,22 +844,96 @@ function downloadVCard(teacher) {
   showToast('কন্টাক্ট ফাইল (.vcf) ডাউনলোড হয়েছে!');
 }
 
-/* ---------------- Messaging View ---------------- */
+/* ---------------- Live Group Chat ---------------- */
+
+function renderChatVisibilityAndState() {
+  const setupNotice = document.getElementById('chatSetupNotice');
+  const loginPrompt = document.getElementById('chatLoginPrompt');
+  const container = document.getElementById('liveChatContainer');
+
+  if (!fb.enabled) {
+    setupNotice.classList.remove('hidden');
+    loginPrompt.classList.add('hidden');
+    container.classList.add('hidden');
+    return;
+  }
+  if (!fb.user) {
+    setupNotice.classList.add('hidden');
+    loginPrompt.classList.remove('hidden');
+    container.classList.add('hidden');
+    return;
+  }
+  setupNotice.classList.add('hidden');
+  loginPrompt.classList.add('hidden');
+  container.classList.remove('hidden');
+  document.getElementById('chatStatusSub').textContent = `সংযুক্ত: ${fb.user.displayName || fb.user.email || 'শিক্ষক'}`;
+}
+
+function renderChatMessages(autoScroll) {
+  const box = document.getElementById('chatMessagesList');
+  if (!box) return;
+  if (!state.chatMessages.length) {
+    box.innerHTML = `<div class="chat-empty">এখনো কোনো বার্তা নেই। প্রথম বার্তাটি লিখে কথোপকথন শুরু করুন! 💬</div>`;
+    return;
+  }
+  const myUid = fb.user ? fb.user.uid : '';
+  box.innerHTML = state.chatMessages.map((m) => {
+    const isMine = myUid && m.senderUid === myUid;
+    const canDelete = isMine || fb.isAdmin;
+    return `
+      <div class="chat-bubble-row ${isMine ? 'mine' : ''}">
+        ${!isMine ? `<span class="chat-sender">${escapeHtml(m.senderName || 'শিক্ষক')}</span>` : ''}
+        <div class="chat-bubble">${escapeHtml(m.text || '')}</div>
+        <div class="chat-meta">
+          <span>${escapeHtml(formatTimeBn(m.createdAt))}</span>
+          ${canDelete ? `<button type="button" class="chat-del-btn" data-chat-del="${escapeHtml(m.id)}">মুছুন</button>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  if (autoScroll) {
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+async function sendChatMessage(text) {
+  if (!fb.enabled || !fb.user) {
+    showToast('লাইভ চ্যাট পাঠাতে লগইন করুন।');
+    return;
+  }
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const sendBtn = document.getElementById('chatSendBtn');
+  sendBtn.disabled = true;
+  try {
+    await fb.db.collection('messages').add({
+      text: clean.slice(0, 2000),
+      senderUid: fb.user.uid,
+      senderName: fb.user.displayName || (fb.userProfile && fb.userProfile.name) || fb.user.email || 'শিক্ষক',
+      createdAt: window.firebase.firestore.FieldValue.serverTimestamp()
+    });
+    document.getElementById('chatInput').value = '';
+    localStorage.setItem(STORAGE_KEYS.LAST_CHAT_SEEN, String(Date.now()));
+  } catch (err) {
+    showToast('মেসেজ পাঠানো যায়নি: ' + (err.message || 'আবার চেষ্টা করুন।'));
+  } finally {
+    sendBtn.disabled = false;
+  }
+}
+
+/* ---------------- SMS / WhatsApp Messaging ---------------- */
 
 function renderMessagingControls() {
   const subjects = getSubjects();
   const select = document.getElementById('msgSubjectSelect');
   const prevSubject = state.msgSubject;
   select.innerHTML = subjects.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-  if (prevSubject && subjects.includes(prevSubject)) {
-    state.msgSubject = prevSubject;
-  } else {
-    state.msgSubject = subjects[0] || '';
-  }
+  state.msgSubject = (prevSubject && subjects.includes(prevSubject)) ? prevSubject : (subjects[0] || '');
   select.value = state.msgSubject;
 
   document.getElementById('msgSubjectSelector').classList.toggle('hidden', state.msgMode !== 'subject');
-  document.querySelectorAll('.seg-btn').forEach((btn) => {
+  document.querySelectorAll('[data-msg-mode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.msgMode === state.msgMode);
   });
 
@@ -564,10 +949,9 @@ function renderMessagingControls() {
 
 function renderRecipientChecklist() {
   const container = document.getElementById('recipientChecklist');
-  let list = state.teachers;
-  if (state.msgMode === 'subject') {
-    list = state.teachers.filter((t) => t.subject === state.msgSubject);
-  }
+  const list = state.msgMode === 'subject'
+    ? state.teachers.filter((t) => t.subject === state.msgSubject)
+    : state.teachers;
   const checkedCount = list.filter((t) => state.selectedRecipients.has(t.id)).length;
   document.getElementById('recipientCount').textContent = toBnDigits(checkedCount);
 
@@ -576,18 +960,15 @@ function renderRecipientChecklist() {
     return;
   }
 
-  container.innerHTML = list.map((t) => {
-    const checked = state.selectedRecipients.has(t.id);
-    return `
-      <label class="recipient-item">
-        <input type="checkbox" data-recipient-id="${escapeHtml(t.id)}" ${checked ? 'checked' : ''} />
-        <div class="recipient-item-meta">
-          <div class="recipient-item-name">${escapeHtml(t.name)}</div>
-          <div class="recipient-item-sub">${escapeHtml(t.subject)} · ${escapeHtml(t.phone || 'নম্বর নেই')}</div>
-        </div>
-      </label>
-    `;
-  }).join('');
+  container.innerHTML = list.map((t) => `
+    <label class="recipient-item">
+      <input type="checkbox" data-recipient-id="${escapeHtml(t.id)}" ${state.selectedRecipients.has(t.id) ? 'checked' : ''} />
+      <div class="recipient-item-meta">
+        <div class="recipient-item-name">${escapeHtml(t.name)}</div>
+        <div class="recipient-item-sub">${escapeHtml(t.subject)} · ${escapeHtml(t.phone || 'নম্বর নেই')}</div>
+      </div>
+    </label>
+  `).join('');
 }
 
 function getSelectedTeachersForMessage() {
@@ -595,8 +976,7 @@ function getSelectedTeachersForMessage() {
 }
 
 function renderTemplates() {
-  const container = document.getElementById('templateChips');
-  container.innerHTML = MESSAGE_TEMPLATES.map((tpl, i) =>
+  document.getElementById('templateChips').innerHTML = MESSAGE_TEMPLATES.map((tpl, i) =>
     `<button type="button" class="chip chip-template" data-tpl-idx="${i}">${escapeHtml(tpl.label)}</button>`
   ).join('');
 }
@@ -616,14 +996,13 @@ function updateSmsCounter() {
 }
 
 function addMessageHistory(channel, recipientsCount, body) {
-  const item = {
+  state.history.unshift({
     id: 'm-' + Date.now(),
     channel,
     count: recipientsCount,
     body,
     timestamp: new Date().toLocaleString('bn-BD', { dateStyle: 'medium', timeStyle: 'short' })
-  };
-  state.history.unshift(item);
+  });
   if (state.history.length > 20) state.history = state.history.slice(0, 20);
   saveJson(STORAGE_KEYS.HISTORY, state.history);
   renderHistory();
@@ -653,67 +1032,43 @@ function renderHistory() {
 function sendGroupSms() {
   const body = document.getElementById('messageBodyInput').value.trim();
   const recipients = getSelectedTeachersForMessage();
-  if (recipients.length === 0) {
-    showToast('কমপক্ষে একজন প্রাপক নির্বাচন করুন।');
-    return;
-  }
-  if (!body) {
-    showToast('মেসেজের মূল বক্তব্য লিখুন।');
-    return;
-  }
-
+  if (!recipients.length) return showToast('কমপক্ষে একজন প্রাপক নির্বাচন করুন।');
+  if (!body) return showToast('মেসেজের মূল বক্তব্য লিখুন।');
   const phones = recipients.map((t) => phoneForSms(t.phone)).join(',');
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const separator = isIOS ? '&' : '?';
-  const smsUrl = `sms:${phones}${separator}body=${encodeURIComponent(body)}`;
-
+  const sep = /iPad|iPhone|iPod/.test(navigator.userAgent) ? '&' : '?';
   addMessageHistory('গ্রুপ SMS', recipients.length, body);
   showToast(`${toBnDigits(recipients.length)} জন শিক্ষকের জন্য SMS অ্যাপ খোলা হচ্ছে...`);
-  window.location.href = smsUrl;
+  window.location.href = `sms:${phones}${sep}body=${encodeURIComponent(body)}`;
 }
 
 function openWhatsAppQueue() {
   const body = document.getElementById('messageBodyInput').value.trim();
   const recipients = getSelectedTeachersForMessage();
-  if (recipients.length === 0) {
-    showToast('কমপক্ষে একজন প্রাপক নির্বাচন করুন।');
-    return;
-  }
-  if (!body) {
-    showToast('WhatsApp-এ পাঠানোর আগে মেসেজ লিখুন।');
-    return;
-  }
+  if (!recipients.length) return showToast('কমপক্ষে একজন প্রাপক নির্বাচন করুন।');
+  if (!body) return showToast('WhatsApp-এ পাঠানোর আগে মেসেজ লিখুন।');
   state.waSentIds = new Set();
-  renderWhatsAppQueue(recipients, body);
+  const encoded = encodeURIComponent(body);
+  document.getElementById('whatsappQueueList').innerHTML = recipients.map((t) => `
+    <div class="wa-queue-item" data-wa-row="${escapeHtml(t.id)}">
+      <div style="min-width:0">
+        <div class="recipient-item-name">${escapeHtml(t.name)}</div>
+        <div class="recipient-item-sub">${escapeHtml(t.subject)} · ${escapeHtml(t.phone)}</div>
+      </div>
+      <a class="btn btn-whatsapp btn-sm"
+         href="https://wa.me/${escapeHtml(phoneForWhatsApp(t.phone))}?text=${encoded}"
+         target="_blank" rel="noopener noreferrer"
+         data-wa-send-id="${escapeHtml(t.id)}">পাঠান</a>
+    </div>
+  `).join('');
   addMessageHistory('WhatsApp তালিকা', recipients.length, body);
   openModal('whatsappQueueModal');
-}
-
-function renderWhatsAppQueue(recipients, body) {
-  const container = document.getElementById('whatsappQueueList');
-  const encoded = encodeURIComponent(body);
-  container.innerHTML = recipients.map((t) => {
-    const waDigits = phoneForWhatsApp(t.phone);
-    const isSent = state.waSentIds.has(t.id);
-    return `
-      <div class="wa-queue-item ${isSent ? 'sent' : ''}" data-wa-row="${escapeHtml(t.id)}">
-        <div style="min-width:0">
-          <div class="recipient-item-name">${escapeHtml(t.name)}</div>
-          <div class="recipient-item-sub">${escapeHtml(t.subject)} · ${escapeHtml(t.phone)}</div>
-        </div>
-        <a class="btn ${isSent ? 'btn-secondary' : 'btn-whatsapp'} btn-sm"
-           href="https://wa.me/${escapeHtml(waDigits)}?text=${encoded}"
-           target="_blank" rel="noopener noreferrer"
-           data-wa-send-id="${escapeHtml(t.id)}">${isSent ? '✓ খোলা হয়েছে' : 'পাঠান'}</a>
-      </div>
-    `;
-  }).join('');
 }
 
 /* ---------------- Notices View ---------------- */
 
 function renderNotices() {
   const container = document.getElementById('noticeList');
+  const editable = canEditDirectory();
   const filtered = state.notices
     .filter((n) => !state.noticeCat || n.category === state.noticeCat)
     .sort((a, b) => {
@@ -721,14 +1076,8 @@ function renderNotices() {
       return String(b.date || '').localeCompare(String(a.date || ''));
     });
 
-  if (filtered.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <div class="empty-icon">📢</div>
-        <h3>কোনো নোটিশ নেই</h3>
-        <p>নতুন নোটিশ প্রকাশ করতে উপরের বাটনে ট্যাপ করুন।</p>
-      </div>
-    `;
+  if (!filtered.length) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">📢</div><h3>কোনো নোটিশ নেই</h3><p>নতুন নোটিশ প্রকাশ হলে এখানে দেখা যাবে।</p></div>`;
     return;
   }
 
@@ -753,17 +1102,17 @@ function renderNotices() {
       <div class="notice-footer">
         <span>${escapeHtml(n.author || state.collegeName)}</span>
         <div class="notice-actions">
-          <button type="button" class="mini-link" data-notice-action="sms" data-id="${escapeHtml(n.id)}">মেসেজ</button>
+          <button type="button" class="mini-link" data-notice-action="sms" data-id="${escapeHtml(n.id)}">SMS</button>
           <button type="button" class="mini-link" data-notice-action="copy" data-id="${escapeHtml(n.id)}">কপি</button>
           <button type="button" class="mini-link" data-notice-action="wa" data-id="${escapeHtml(n.id)}">শেয়ার</button>
-          <button type="button" class="mini-link danger-link" data-notice-action="delete" data-id="${escapeHtml(n.id)}">মুছুন</button>
+          ${editable ? `<button type="button" class="mini-link danger-link" data-notice-action="delete" data-id="${escapeHtml(n.id)}">মুছুন</button>` : ''}
         </div>
       </div>
     </article>
   `).join('');
 }
 
-/* ---------------- Settings & Import/Export ---------------- */
+/* ---------------- Settings, Export & Cloud Seed ---------------- */
 
 function renderSettingsForm() {
   document.getElementById('settingCollegeName').value = state.collegeName;
@@ -776,16 +1125,12 @@ function exportTeachersJson() {
     collegeSubtitle: state.collegeSubtitle,
     updatedAt: new Date().toISOString().slice(0, 10),
     teachers: state.teachers.map((t) => ({
-      id: t.id,
-      name: t.name,
-      designation: t.designation,
-      subject: t.subject,
-      phone: t.phone,
-      bloodGroup: t.bloodGroup
+      id: t.id, name: t.name, designation: t.designation,
+      subject: t.subject, phone: t.phone, bloodGroup: t.bloodGroup
     }))
   };
   downloadFile('teachers.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-  showToast('teachers.json ডাউনলোড হয়েছে! GitHub-এর মূল ফোল্ডারে রিপ্লেস করুন।');
+  showToast('teachers.json ডাউনলোড হয়েছে!');
 }
 
 function exportNoticesJson() {
@@ -796,34 +1141,181 @@ function exportNoticesJson() {
 function exportTeachersCsv() {
   const headers = ['নাম', 'পদবী', 'বিষয়', 'মোবাইল নম্বর', 'রক্তের গ্রুপ'];
   const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-  const rows = state.teachers.map((t) =>
-    [t.name, t.designation, t.subject, t.phone, t.bloodGroup].map(csvEscape).join(',')
-  );
-  const csvContent = '\uFEFF' + [headers.map(csvEscape).join(','), ...rows].join('\r\n');
-  downloadFile('ttc-rangpur-teachers.csv', csvContent, 'text/csv;charset=utf-8');
+  const rows = state.teachers.map((t) => [t.name, t.designation, t.subject, t.phone, t.bloodGroup].map(csvEscape).join(','));
+  downloadFile('ttc-rangpur-teachers.csv', '\uFEFF' + [headers.map(csvEscape).join(','), ...rows].join('\r\n'), 'text/csv;charset=utf-8');
   showToast('Excel-উপযোগী CSV ফাইল ডাউনলোড হয়েছে!');
 }
 
 function importTeachersJson(file) {
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
       const data = JSON.parse(String(e.target.result));
       const list = Array.isArray(data) ? data : (Array.isArray(data.teachers) ? data.teachers : null);
       if (!list) throw new Error('Invalid format');
-      state.teachers = list.map((t, idx) => normalizeTeacherRecord(t, `t-${Date.now()}-${idx}`));
-      if (data.collegeName) state.collegeName = data.collegeName;
-      if (data.collegeSubtitle) state.collegeSubtitle = data.collegeSubtitle;
-      saveJson(STORAGE_KEYS.TEACHERS, state.teachers);
-      localStorage.setItem(STORAGE_KEYS.TEACHERS_MODIFIED, 'true');
-      state.dataSourceLabel = 'ইমপোর্টকৃত ডেটা (ফোনে সংরক্ষিত)';
-      renderAll();
-      showToast(`${toBnDigits(state.teachers.length)} জন শিক্ষকের তথ্য ইমপোর্ট হয়েছে!`);
+      const normalized = list.map((t, idx) => normalizeTeacherRecord(t, `t-${Date.now()}-${idx}`));
+
+      if (fb.enabled) {
+        if (!fb.isAdmin) return showToast('Firebase-এ ইমপোর্ট করতে অ্যাডমিন লগইন প্রয়োজন।');
+        const batch = fb.db.batch();
+        normalized.forEach((t) => {
+          batch.set(fb.db.collection('teachers').doc(t.id), {
+            name: t.name, designation: t.designation, subject: t.subject,
+            phone: t.phone, bloodGroup: t.bloodGroup
+          });
+        });
+        await batch.commit();
+        showToast(`${toBnDigits(normalized.length)} জন শিক্ষক Firebase-এ আপলোড হয়েছে!`);
+      } else {
+        state.teachers = normalized;
+        if (data.collegeName) state.collegeName = data.collegeName;
+        if (data.collegeSubtitle) state.collegeSubtitle = data.collegeSubtitle;
+        saveJson(STORAGE_KEYS.TEACHERS, state.teachers);
+        localStorage.setItem(STORAGE_KEYS.TEACHERS_MODIFIED, 'true');
+        renderAll();
+        showToast(`${toBnDigits(state.teachers.length)} জন শিক্ষকের তথ্য ইমপোর্ট হয়েছে!`);
+      }
     } catch {
       showToast('ভুল JSON ফাইল! সঠিক teachers.json নির্বাচন করুন।');
     }
   };
   reader.readAsText(file, 'utf-8');
+}
+
+async function seedLocalFilesToFirestore() {
+  if (!fb.enabled || !fb.isAdmin) return showToast('শুধু অ্যাডমিন ডেটা আপলোড করতে পারবেন।');
+  if (!confirm('teachers.json ও notices.json-এর তথ্য Firebase ক্লাউডে আপলোড করতে চান?')) return;
+  try {
+    const [tRes, nRes] = await Promise.all([
+      fetch('./teachers.json', { cache: 'no-cache' }),
+      fetch('./notices.json', { cache: 'no-cache' })
+    ]);
+    const tData = await tRes.json();
+    const nData = await nRes.json();
+    const teachers = Array.isArray(tData) ? tData : (tData.teachers || []);
+    const notices = Array.isArray(nData) ? nData : (nData.notices || []);
+
+    const batch = fb.db.batch();
+    batch.set(fb.db.collection('meta').doc('college'), {
+      collegeName: tData.collegeName || state.collegeName,
+      collegeSubtitle: tData.collegeSubtitle || state.collegeSubtitle
+    }, { merge: true });
+
+    teachers.forEach((raw, idx) => {
+      const t = normalizeTeacherRecord(raw, `t-${idx + 1}`);
+      batch.set(fb.db.collection('teachers').doc(t.id), {
+        name: t.name, designation: t.designation, subject: t.subject,
+        phone: t.phone, bloodGroup: t.bloodGroup
+      }, { merge: true });
+    });
+
+    notices.forEach((n, idx) => {
+      const id = n.id || `n-${idx + 1}`;
+      batch.set(fb.db.collection('notices').doc(id), {
+        title: n.title || '', category: n.category || 'সাধারণ',
+        date: n.date || new Date().toISOString().slice(0, 10),
+        author: n.author || state.collegeName, body: n.body || '',
+        pinned: Boolean(n.pinned),
+        createdAt: window.firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+    });
+
+    await batch.commit();
+    showToast('সকল নমুনা শিক্ষক ও নোটিশ সফলভাবে Firebase-এ লাইভ হয়েছে!');
+  } catch (err) {
+    showToast('আপলোড ব্যর্থ: ' + (err.message || 'Rules/নেটওয়ার্ক চেক করুন।'));
+  }
+}
+
+/* ---------------- Auth Actions ---------------- */
+
+function openAuthModal(tab = 'login') {
+  state.authTab = tab;
+  document.querySelectorAll('[data-auth-tab]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.authTab === tab);
+  });
+  const isReg = tab === 'register';
+  document.getElementById('authModalTitle').textContent = isReg ? 'নতুন অ্যাকাউন্ট খুলুন' : 'লগইন করুন';
+  document.getElementById('authNameGroup').classList.toggle('hidden', !isReg);
+  document.getElementById('authNameInput').required = isReg;
+  document.getElementById('authSubmitBtn').textContent = isReg ? 'অ্যাকাউন্ট তৈরি করুন' : 'লগইন করুন';
+  document.getElementById('forgotPasswordBtn').classList.toggle('hidden', isReg);
+  document.getElementById('authErrorMsg').classList.add('hidden');
+  openModal('authModal');
+}
+
+function showAuthError(msg) {
+  const el = document.getElementById('authErrorMsg');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  if (!fb.enabled) {
+    closeModal('authModal');
+    openFirebaseConfigModal();
+    return;
+  }
+  const email = document.getElementById('authEmailInput').value.trim();
+  const password = document.getElementById('authPasswordInput').value;
+  const name = document.getElementById('authNameInput').value.trim();
+  const btn = document.getElementById('authSubmitBtn');
+  btn.disabled = true;
+  document.getElementById('authErrorMsg').classList.add('hidden');
+
+  try {
+    if (state.authTab === 'register') {
+      const cred = await fb.auth.createUserWithEmailAndPassword(email, password);
+      await cred.user.updateProfile({ displayName: name });
+      await fb.db.collection('users').doc(cred.user.uid).set({
+        name,
+        email,
+        role: 'teacher',
+        createdAt: window.firebase.firestore.FieldValue.serverTimestamp()
+      });
+      showToast('অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!');
+    } else {
+      await fb.auth.signInWithEmailAndPassword(email, password);
+      showToast('সফলভাবে লগইন হয়েছে!');
+    }
+    closeModal('authModal');
+  } catch (err) {
+    const map = {
+      'auth/invalid-credential': 'ইমেইল বা পাসওয়ার্ড সঠিক নয়।',
+      'auth/wrong-password': 'পাসওয়ার্ড ভুল হয়েছে।',
+      'auth/user-not-found': 'এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি।',
+      'auth/email-already-in-use': 'এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট খোলা আছে।',
+      'auth/weak-password': 'কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড দিন।'
+    };
+    showAuthError(map[err.code] || err.message || 'লগইন করা যায়নি।');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleDeleteAccount() {
+  if (!fb.enabled || !fb.user) return;
+  if (!confirm('সতর্কতা: আপনার লগইন অ্যাকাউন্ট ও প্রোফাইল স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিত?')) return;
+  try {
+    const uid = fb.user.uid;
+    await fb.db.collection('users').doc(uid).delete().catch(() => {});
+    await fb.user.delete();
+    showToast('আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলা হয়েছে।');
+  } catch (err) {
+    if (err.code === 'auth/requires-recent-login') {
+      showToast('নিরাপত্তার জন্য একবার লগআউট করে পুনরায় লগইন করুন, তারপর মুছুন।');
+    } else {
+      showToast('অ্যাকাউন্ট মুছা যায়নি: ' + (err.message || ''));
+    }
+  }
+}
+
+function openFirebaseConfigModal() {
+  const { cfg, admins } = getEffectiveFirebaseConfig();
+  document.getElementById('fbConfigTextarea').value = JSON.stringify(cfg, null, 2);
+  document.getElementById('fbAdminEmailsInput').value = admins.join(', ');
+  openModal('firebaseConfigModal');
 }
 
 /* ---------------- Modals & Navigation ---------------- */
@@ -846,10 +1338,38 @@ function switchView(viewName) {
   document.querySelectorAll('.nav-item').forEach((n) => {
     n.classList.toggle('active', n.dataset.view === viewName);
   });
+
+  if (viewName === 'messages' && state.msgSubtab === 'chat') {
+    state.unreadChat = 0;
+    localStorage.setItem(STORAGE_KEYS.LAST_CHAT_SEEN, String(Date.now()));
+    renderBadges();
+    setTimeout(() => renderChatMessages(true), 60);
+  }
+  if (viewName === 'notices') {
+    state.unreadNotices = 0;
+    localStorage.setItem(STORAGE_KEYS.LAST_NOTICE_SEEN, String(Date.now()));
+    renderBadges();
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function switchMsgSubtab(tab) {
+  state.msgSubtab = tab;
+  document.querySelectorAll('[data-msg-subtab]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.msgSubtab === tab);
+  });
+  document.getElementById('msgSubtabChat').classList.toggle('active', tab === 'chat');
+  document.getElementById('msgSubtabSms').classList.toggle('active', tab === 'sms');
+  if (tab === 'chat') {
+    state.unreadChat = 0;
+    localStorage.setItem(STORAGE_KEYS.LAST_CHAT_SEEN, String(Date.now()));
+    renderBadges();
+    renderChatMessages(true);
+  }
+}
+
 function openAddTeacherForm(teacher = null) {
+  if (!canEditDirectory()) return showToast('শুধু অ্যাডমিন শিক্ষক যোগ বা সম্পাদনা করতে পারবেন।');
   document.getElementById('teacherFormTitle').textContent = teacher ? 'শিক্ষকের তথ্য সম্পাদনা' : 'নতুন শিক্ষক যোগ করুন';
   document.getElementById('tfId').value = teacher ? teacher.id : '';
   document.getElementById('tfName').value = teacher ? teacher.name : '';
@@ -867,12 +1387,107 @@ function bindEvents() {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
 
+  document.querySelectorAll('[data-msg-subtab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchMsgSubtab(btn.dataset.msgSubtab));
+  });
+
   document.getElementById('themeToggleBtn').addEventListener('click', () => {
     const isDark = !document.body.classList.contains('dark');
     applyTheme(isDark);
     localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
   });
 
+  // Header & Auth buttons
+  document.getElementById('headerAuthBtn').addEventListener('click', () => {
+    if (fb.enabled && fb.user) switchView('manage');
+    else openAuthModal('login');
+  });
+  document.getElementById('authGateLoginBtn').addEventListener('click', () => openAuthModal('login'));
+  document.getElementById('chatLoginBtn').addEventListener('click', () => openAuthModal('login'));
+  document.getElementById('openAuthModalBtn').addEventListener('click', () => openAuthModal('login'));
+  document.querySelectorAll('[data-auth-tab]').forEach((b) => {
+    b.addEventListener('click', () => openAuthModal(b.dataset.authTab));
+  });
+  document.getElementById('authForm').addEventListener('submit', handleAuthSubmit);
+  document.getElementById('forgotPasswordBtn').addEventListener('click', async () => {
+    if (!fb.enabled) return;
+    const email = document.getElementById('authEmailInput').value.trim();
+    if (!email) return showAuthError('আগে আপনার ইমেইল ঠিকানা লিখুন।');
+    try {
+      await fb.auth.sendPasswordResetEmail(email);
+      showToast('পাসওয়ার্ড রিসেট লিংক আপনার ইমেইলে পাঠানো হয়েছে!');
+    } catch (err) {
+      showAuthError(err.message || 'রিসেট লিংক পাঠানো যায়নি।');
+    }
+  });
+  document.getElementById('signOutBtn').addEventListener('click', async () => {
+    if (fb.enabled) {
+      await fb.auth.signOut();
+      showToast('সফলভাবে লগআউট হয়েছে।');
+    }
+  });
+  document.getElementById('deleteAccountBtn').addEventListener('click', handleDeleteAccount);
+
+  // Firebase Config & Notifications
+  document.getElementById('openFbConfigBtn').addEventListener('click', openFirebaseConfigModal);
+  document.getElementById('openFbConfigFromChatBtn').addEventListener('click', openFirebaseConfigModal);
+  document.getElementById('switchToSmsSubtabBtn').addEventListener('click', () => switchMsgSubtab('sms'));
+  document.getElementById('fbConfigForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    try {
+      const parsed = JSON.parse(document.getElementById('fbConfigTextarea').value.trim());
+      if (!parsed.apiKey || !parsed.projectId) throw new Error('missing keys');
+      const admins = document.getElementById('fbAdminEmailsInput').value
+        .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      saveJson(STORAGE_KEYS.FB_OVERRIDE, parsed);
+      saveJson(STORAGE_KEYS.FB_ADMINS_OVERRIDE, admins);
+      showToast('Firebase কনফিগ সংরক্ষিত! অ্যাপ রিলোড হচ্ছে...');
+      setTimeout(() => location.reload(), 600);
+    } catch {
+      showToast('সঠিক JSON ফরম্যাটে Firebase config দিন (apiKey ও projectId আবশ্যক)।');
+    }
+  });
+  document.getElementById('clearFbConfigBtn').addEventListener('click', () => {
+    localStorage.removeItem(STORAGE_KEYS.FB_OVERRIDE);
+    localStorage.removeItem(STORAGE_KEYS.FB_ADMINS_OVERRIDE);
+    showToast('লোকাল কনফিগ মুছে ফেলা হয়েছে! রিলোড হচ্ছে...');
+    setTimeout(() => location.reload(), 600);
+  });
+  document.getElementById('seedToFirestoreBtn').addEventListener('click', seedLocalFilesToFirestore);
+
+  const requestNotify = async () => {
+    if (!('Notification' in window)) return showToast('এই ব্রাউজারে নোটিফিকেশন সমর্থন করে না।');
+    const perm = await Notification.requestPermission();
+    updateNotifyButtonVisibility();
+    showToast(perm === 'granted' ? 'নোটিফিকেশন অ্যালার্ট চালু হয়েছে!' : 'নোটিফিকেশন অনুমতি দেওয়া হয়নি।');
+  };
+  document.getElementById('enableNotificationsBtn').addEventListener('click', requestNotify);
+  document.getElementById('enableNotifyBtnChat').addEventListener('click', requestNotify);
+
+  // Live Chat Composer & Delete
+  document.getElementById('chatComposerForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendChatMessage(document.getElementById('chatInput').value);
+  });
+  document.getElementById('chatInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendChatMessage(e.target.value);
+    }
+  });
+  document.getElementById('chatMessagesList').addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-chat-del]');
+    if (!del || !fb.enabled) return;
+    if (!confirm('এই বার্তাটি মুছে ফেলতে চান?')) return;
+    try {
+      await fb.db.collection('messages').doc(del.dataset.chatDel).delete();
+      showToast('বার্তা মুছে ফেলা হয়েছে।');
+    } catch {
+      showToast('বার্তা মুছার অনুমতি নেই।');
+    }
+  });
+
+  // Directory Search & Filters
   const searchInput = document.getElementById('searchInput');
   const clearSearchBtn = document.getElementById('clearSearchBtn');
   searchInput.addEventListener('input', () => {
@@ -904,16 +1519,15 @@ function bindEvents() {
     renderSubjectChips();
     renderTeacherList();
   });
-
   document.getElementById('quickMsgFilteredBtn').addEventListener('click', () => {
     const list = getFilteredTeachers();
     state.msgMode = 'custom';
     state.selectedRecipients = new Set(list.map((t) => t.id));
     renderMessagingControls();
+    switchMsgSubtab('sms');
     switchView('messages');
-    showToast(`${toBnDigits(list.length)} জন শিক্ষক প্রাপক তালিকায় যুক্ত হয়েছেন।`);
+    showToast(`${toBnDigits(list.length)} জন শিক্ষক SMS তালিকায় যুক্ত হয়েছেন।`);
   });
-
   document.getElementById('subjectChips').addEventListener('click', (e) => {
     const btn = e.target.closest('.chip');
     if (!btn) return;
@@ -922,6 +1536,7 @@ function bindEvents() {
     renderTeacherList();
   });
 
+  // Teacher Cards & Detail Modal
   document.getElementById('teacherList').addEventListener('click', (e) => {
     const favBtn = e.target.closest('[data-action="toggle-fav"]');
     if (favBtn) {
@@ -938,14 +1553,11 @@ function bindEvents() {
     if (cardTop) openTeacherDetail(cardTop.dataset.id);
   });
 
-  document.getElementById('teacherDetailContent').addEventListener('click', (e) => {
+  document.getElementById('teacherDetailContent').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-detail-action]');
     if (!btn) return;
     const action = btn.dataset.detailAction;
-    if (action === 'copy-phone') {
-      copyText(btn.dataset.val, 'মোবাইল নম্বর কপি করা হয়েছে!');
-      return;
-    }
+    if (action === 'copy-phone') return copyText(btn.dataset.val, 'মোবাইল নম্বর কপি করা হয়েছে!');
     const id = btn.dataset.id;
     const t = state.teachers.find((x) => x.id === id);
     if (!t) return;
@@ -957,13 +1569,22 @@ function bindEvents() {
       state.msgMode = 'custom';
       state.selectedRecipients = new Set([t.id]);
       renderMessagingControls();
+      switchMsgSubtab('sms');
       switchView('messages');
-      showToast(`${t.name}-কে মেসেজ পাঠানোর জন্য নির্বাচন করা হয়েছে।`);
     } else if (action === 'edit') {
       closeModal('teacherDetailModal');
       openAddTeacherForm(t);
     } else if (action === 'delete') {
-      if (confirm(`"${t.name}"-কে তালিকা থেকে মুছে ফেলতে চান?`)) {
+      if (!confirm(`"${t.name}"-কে তালিকা থেকে মুছে ফেলতে চান?`)) return;
+      if (fb.enabled) {
+        try {
+          await fb.db.collection('teachers').doc(id).delete();
+          closeModal('teacherDetailModal');
+          showToast('শিক্ষকের তথ্য Firebase থেকে মুছে ফেলা হয়েছে।');
+        } catch {
+          showToast('মুছার অনুমতি নেই — অ্যাডমিন হিসেবে লগইন করুন।');
+        }
+      } else {
         state.teachers = state.teachers.filter((x) => x.id !== id);
         state.favorites.delete(id);
         state.selectedRecipients.delete(id);
@@ -980,11 +1601,10 @@ function bindEvents() {
   document.getElementById('fabAddTeacher').addEventListener('click', () => openAddTeacherForm());
   document.getElementById('manageAddTeacherBtn').addEventListener('click', () => openAddTeacherForm());
 
-  document.getElementById('teacherForm').addEventListener('submit', (e) => {
+  document.getElementById('teacherForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('tfId').value;
-    const record = {
-      id: id || ('t-' + Date.now()),
+    const payload = {
       name: document.getElementById('tfName').value.trim(),
       designation: document.getElementById('tfDesignation').value.trim(),
       subject: document.getElementById('tfSubject').value.trim(),
@@ -992,21 +1612,35 @@ function bindEvents() {
       bloodGroup: document.getElementById('tfBloodGroup').value
     };
 
-    if (id) {
-      const idx = state.teachers.findIndex((t) => t.id === id);
-      if (idx >= 0) state.teachers[idx] = record;
+    if (fb.enabled) {
+      if (!fb.isAdmin) return showToast('শুধু অ্যাডমিন পরিবর্তন করতে পারবেন।');
+      try {
+        if (id) await fb.db.collection('teachers').doc(id).set(payload, { merge: true });
+        else await fb.db.collection('teachers').add(payload);
+        closeModal('teacherFormModal');
+        showToast(id ? 'তথ্য লাইভ আপডেট হয়েছে!' : 'নতুন শিক্ষক লাইভ যুক্ত হয়েছে!');
+      } catch (err) {
+        showToast('সংরক্ষণ করা যায়নি: ' + (err.message || ''));
+      }
     } else {
-      state.teachers.push(record);
+      const record = { id: id || ('t-' + Date.now()), ...payload };
+      if (id) {
+        const idx = state.teachers.findIndex((t) => t.id === id);
+        if (idx >= 0) state.teachers[idx] = record;
+      } else {
+        state.teachers.push(record);
+      }
+      saveJson(STORAGE_KEYS.TEACHERS, state.teachers);
+      localStorage.setItem(STORAGE_KEYS.TEACHERS_MODIFIED, 'true');
+      state.dataSourceLabel = 'ফোনে সংরক্ষিত লোকাল ডেটা';
+      closeModal('teacherFormModal');
+      renderAll();
+      showToast(id ? 'তথ্য আপডেট হয়েছে!' : 'নতুন শিক্ষক যুক্ত হয়েছে!');
     }
-    saveJson(STORAGE_KEYS.TEACHERS, state.teachers);
-    localStorage.setItem(STORAGE_KEYS.TEACHERS_MODIFIED, 'true');
-    state.dataSourceLabel = 'ফোনে সংরক্ষিত কাস্টম ডেটা (এক্সপোর্ট করে GitHub-এ দিন)';
-    closeModal('teacherFormModal');
-    renderAll();
-    showToast(id ? 'তথ্য সফলভাবে আপডেট হয়েছে!' : 'নতুন শিক্ষক যুক্ত হয়েছে!');
   });
 
-  document.querySelectorAll('.seg-btn').forEach((btn) => {
+  // SMS/WhatsApp controls
+  document.querySelectorAll('[data-msg-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.msgMode = btn.dataset.msgMode;
       renderMessagingControls();
@@ -1022,9 +1656,8 @@ function bindEvents() {
   document.getElementById('recipientChecklist').addEventListener('change', (e) => {
     const cb = e.target.closest('input[data-recipient-id]');
     if (!cb) return;
-    const id = cb.dataset.recipientId;
-    if (cb.checked) state.selectedRecipients.add(id);
-    else state.selectedRecipients.delete(id);
+    if (cb.checked) state.selectedRecipients.add(cb.dataset.recipientId);
+    else state.selectedRecipients.delete(cb.dataset.recipientId);
     const list = state.msgMode === 'subject'
       ? state.teachers.filter((t) => t.subject === state.msgSubject)
       : state.teachers;
@@ -1056,38 +1689,30 @@ function bindEvents() {
   document.getElementById('sendGroupSmsBtn').addEventListener('click', sendGroupSms);
   document.getElementById('copyMessageBtn').addEventListener('click', () => {
     const body = document.getElementById('messageBodyInput').value.trim();
-    if (!body) {
-      showToast('কপি করার জন্য আগে মেসেজ লিখুন।');
-      return;
-    }
-    copyText(body, 'মেসেজ কপি করা হয়েছে! এখন যেকোনো গ্রুপে পেস্ট করুন।');
+    if (!body) return showToast('কপি করার জন্য আগে মেসেজ লিখুন।');
+    copyText(body, 'মেসেজ কপি করা হয়েছে!');
   });
   document.getElementById('openWhatsAppQueueBtn').addEventListener('click', openWhatsAppQueue);
   document.getElementById('saveNoticeFromMsgBtn').addEventListener('click', () => {
+    if (!canEditDirectory()) return showToast('শুধু অ্যাডমিন নোটিশ প্রকাশ করতে পারবেন।');
     const body = document.getElementById('messageBodyInput').value.trim();
-    if (!body) {
-      showToast('আগে মেসেজের বক্তব্য লিখুন।');
-      return;
-    }
+    if (!body) return showToast('আগে মেসেজের বক্তব্য লিখুন।');
     document.getElementById('nfTitle').value = 'নতুন বিজ্ঞপ্তি';
     document.getElementById('nfBody').value = body;
     document.getElementById('nfDate').value = new Date().toISOString().slice(0, 10);
     document.getElementById('nfAuthor').value = state.collegeName;
     openModal('noticeFormModal');
   });
-
   document.getElementById('whatsappQueueList').addEventListener('click', (e) => {
     const link = e.target.closest('[data-wa-send-id]');
     if (!link) return;
-    const id = link.dataset.waSendId;
-    state.waSentIds.add(id);
+    state.waSentIds.add(link.dataset.waSendId);
     const row = link.closest('.wa-queue-item');
     if (row) row.classList.add('sent');
     link.classList.remove('btn-whatsapp');
     link.classList.add('btn-secondary');
     link.textContent = '✓ খোলা হয়েছে';
   });
-
   document.getElementById('messageHistoryList').addEventListener('click', (e) => {
     const reuse = e.target.closest('[data-history-reuse]');
     if (reuse) {
@@ -1107,25 +1732,23 @@ function bindEvents() {
     }
   });
   document.getElementById('clearHistoryBtn').addEventListener('click', () => {
-    if (!state.history.length) return;
-    if (confirm('সকল মেসেজ হিস্ট্রি মুছে ফেলতে চান?')) {
-      state.history = [];
-      saveJson(STORAGE_KEYS.HISTORY, []);
-      renderHistory();
-      showToast('মেসেজ হিস্ট্রি পরিষ্কার করা হয়েছে।');
-    }
+    if (!state.history.length || !confirm('সকল মেসেজ হিস্ট্রি মুছে ফেলতে চান?')) return;
+    state.history = [];
+    saveJson(STORAGE_KEYS.HISTORY, []);
+    renderHistory();
+    showToast('হিস্ট্রি পরিষ্কার করা হয়েছে।');
   });
 
+  // Notices
   document.getElementById('noticeCategoryChips').addEventListener('click', (e) => {
     const btn = e.target.closest('.chip');
     if (!btn) return;
     state.noticeCat = btn.dataset.noticeCat;
-    document.querySelectorAll('#noticeCategoryChips .chip').forEach((c) => {
-      c.classList.toggle('active', c === btn);
-    });
+    document.querySelectorAll('#noticeCategoryChips .chip').forEach((c) => c.classList.toggle('active', c === btn));
     renderNotices();
   });
   document.getElementById('addNoticeBtn').addEventListener('click', () => {
+    if (!canEditDirectory()) return showToast('শুধু অ্যাডমিন নোটিশ প্রকাশ করতে পারবেন।');
     document.getElementById('nfDate').value = new Date().toISOString().slice(0, 10);
     document.getElementById('nfAuthor').value = state.collegeName;
     document.getElementById('nfTitle').value = '';
@@ -1133,10 +1756,9 @@ function bindEvents() {
     document.getElementById('nfPinned').checked = false;
     openModal('noticeFormModal');
   });
-  document.getElementById('noticeForm').addEventListener('submit', (e) => {
+  document.getElementById('noticeForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const notice = {
-      id: 'n-' + Date.now(),
+    const payload = {
       title: document.getElementById('nfTitle').value.trim(),
       category: document.getElementById('nfCategory').value,
       date: document.getElementById('nfDate').value || new Date().toISOString().slice(0, 10),
@@ -1144,33 +1766,55 @@ function bindEvents() {
       body: document.getElementById('nfBody').value.trim(),
       pinned: document.getElementById('nfPinned').checked
     };
-    state.notices.unshift(notice);
-    saveJson(STORAGE_KEYS.NOTICES, state.notices);
-    localStorage.setItem(STORAGE_KEYS.NOTICES_MODIFIED, 'true');
-    closeModal('noticeFormModal');
-    renderHeader();
-    renderNotices();
-    switchView('notices');
-    showToast('নতুন নোটিশ প্রকাশিত হয়েছে!');
+    if (fb.enabled) {
+      if (!fb.isAdmin) return showToast('শুধু অ্যাডমিন নোটিশ প্রকাশ করতে পারবেন।');
+      try {
+        await fb.db.collection('notices').add({
+          ...payload,
+          createdAt: window.firebase.firestore.FieldValue.serverTimestamp()
+        });
+        closeModal('noticeFormModal');
+        switchView('notices');
+        showToast('নোটিশ লাইভ প্রকাশিত হয়েছে!');
+      } catch (err) {
+        showToast('প্রকাশ করা যায়নি: ' + (err.message || ''));
+      }
+    } else {
+      state.notices.unshift({ id: 'n-' + Date.now(), ...payload });
+      saveJson(STORAGE_KEYS.NOTICES, state.notices);
+      localStorage.setItem(STORAGE_KEYS.NOTICES_MODIFIED, 'true');
+      closeModal('noticeFormModal');
+      renderHeader();
+      renderNotices();
+      switchView('notices');
+      showToast('নতুন নোটিশ প্রকাশিত হয়েছে!');
+    }
   });
-  document.getElementById('noticeList').addEventListener('click', (e) => {
+  document.getElementById('noticeList').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-notice-action]');
     if (!btn) return;
     const notice = state.notices.find((n) => n.id === btn.dataset.id);
     if (!notice) return;
     const fullText = `${notice.title}\n\n${notice.body}\n— ${notice.author} (${formatDateBn(notice.date)})`;
     const action = btn.dataset.noticeAction;
-    if (action === 'copy') {
-      copyText(fullText, 'নোটিশ কপি করা হয়েছে!');
-    } else if (action === 'wa') {
-      window.open(`https://wa.me/?text=${encodeURIComponent(fullText)}`, '_blank', 'noopener,noreferrer');
-    } else if (action === 'sms') {
+    if (action === 'copy') copyText(fullText, 'নোটিশ কপি করা হয়েছে!');
+    else if (action === 'wa') window.open(`https://wa.me/?text=${encodeURIComponent(fullText)}`, '_blank', 'noopener,noreferrer');
+    else if (action === 'sms') {
       document.getElementById('messageBodyInput').value = fullText;
       updateSmsCounter();
+      switchMsgSubtab('sms');
       switchView('messages');
-      showToast('নোটিশটি মেসেজ বক্সে বসানো হয়েছে — প্রাপক নির্বাচন করে পাঠান!');
+      showToast('নোটিশটি SMS বক্সে বসানো হয়েছে!');
     } else if (action === 'delete') {
-      if (confirm('এই নোটিশটি মুছে ফেলতে চান?')) {
+      if (!confirm('এই নোটিশটি মুছে ফেলতে চান?')) return;
+      if (fb.enabled) {
+        try {
+          await fb.db.collection('notices').doc(notice.id).delete();
+          showToast('নোটিশ মুছে ফেলা হয়েছে।');
+        } catch {
+          showToast('মুছার অনুমতি নেই।');
+        }
+      } else {
         state.notices = state.notices.filter((n) => n.id !== notice.id);
         saveJson(STORAGE_KEYS.NOTICES, state.notices);
         localStorage.setItem(STORAGE_KEYS.NOTICES_MODIFIED, 'true');
@@ -1181,49 +1825,48 @@ function bindEvents() {
     }
   });
 
-  document.getElementById('saveCollegeInfoBtn').addEventListener('click', () => {
+  // Settings
+  document.getElementById('saveCollegeInfoBtn').addEventListener('click', async () => {
     const name = document.getElementById('settingCollegeName').value.trim();
     const sub = document.getElementById('settingCollegeSubtitle').value.trim();
-    if (!name) {
-      showToast('কলেজের নাম লিখুন।');
-      return;
+    if (!name) return showToast('কলেজের নাম লিখুন।');
+    if (fb.enabled) {
+      if (!fb.isAdmin) return showToast('শুধু অ্যাডমিন কলেজের তথ্য বদলাতে পারবেন।');
+      await fb.db.collection('meta').doc('college').set({ collegeName: name, collegeSubtitle: sub }, { merge: true });
+      showToast('কলেজের তথ্য লাইভ সংরক্ষিত হয়েছে!');
+    } else {
+      state.collegeName = name;
+      state.collegeSubtitle = sub;
+      saveJson(STORAGE_KEYS.COLLEGE_INFO, { collegeName: name, collegeSubtitle: sub });
+      renderHeader();
+      showToast('কলেজের তথ্য সংরক্ষিত হয়েছে!');
     }
-    state.collegeName = name;
-    state.collegeSubtitle = sub;
-    saveJson(STORAGE_KEYS.COLLEGE_INFO, { collegeName: name, collegeSubtitle: sub });
-    renderHeader();
-    showToast('কলেজের তথ্য সংরক্ষিত হয়েছে!');
   });
   document.getElementById('exportJsonBtn').addEventListener('click', exportTeachersJson);
   document.getElementById('exportNoticesBtn').addEventListener('click', exportNoticesJson);
   document.getElementById('exportCsvBtn').addEventListener('click', exportTeachersCsv);
-  document.getElementById('importJsonBtn').addEventListener('click', () => {
-    document.getElementById('importJsonInput').click();
-  });
+  document.getElementById('importJsonBtn').addEventListener('click', () => document.getElementById('importJsonInput').click());
   document.getElementById('importJsonInput').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) importTeachersJson(file);
     e.target.value = '';
   });
   document.getElementById('resetDemoDataBtn').addEventListener('click', async () => {
+    if (fb.enabled) return showToast('Firebase লাইভ মোডে রিসেট প্রযোজ্য নয় — সরাসরি সম্পাদনা করুন।');
     if (!confirm('ফোনে করা সকল পরিবর্তন মুছে মূল GitHub তথ্যে ফিরে যেতে চান?')) return;
     localStorage.removeItem(STORAGE_KEYS.TEACHERS_MODIFIED);
     localStorage.removeItem(STORAGE_KEYS.NOTICES_MODIFIED);
     localStorage.removeItem(STORAGE_KEYS.COLLEGE_INFO);
-    await Promise.all([loadTeachers(), loadNotices()]);
+    await Promise.all([loadLocalTeachers(), loadLocalNotices()]);
     renderAll();
     showToast('মূল তথ্য পুনরায় লোড হয়েছে!');
   });
 
+  // Modals close
   document.addEventListener('click', (e) => {
     const closeBtn = e.target.closest('[data-close-modal]');
-    if (closeBtn) {
-      closeModal(closeBtn.dataset.closeModal);
-      return;
-    }
-    if (e.target.classList.contains('modal-backdrop')) {
-      e.target.classList.add('hidden');
-    }
+    if (closeBtn) return closeModal(closeBtn.dataset.closeModal);
+    if (e.target.classList.contains('modal-backdrop')) e.target.classList.add('hidden');
   });
 
   window.addEventListener('online', updateOnlineStatus);
@@ -1248,7 +1891,6 @@ function registerServiceWorker() {
 function setupInstallPrompt() {
   const installBtn = document.getElementById('installBtn');
   const installBtnManage = document.getElementById('installBtnManage');
-
   const triggerInstall = async () => {
     if (!state.deferredInstallPrompt) return;
     state.deferredInstallPrompt.prompt();
@@ -1258,21 +1900,18 @@ function setupInstallPrompt() {
     installBtn.classList.add('hidden');
     installBtnManage.classList.add('hidden');
   };
-
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     state.deferredInstallPrompt = e;
     installBtn.classList.remove('hidden');
     installBtnManage.classList.remove('hidden');
   });
-
   window.addEventListener('appinstalled', () => {
     state.deferredInstallPrompt = null;
     installBtn.classList.add('hidden');
     installBtnManage.classList.add('hidden');
     showToast('অ্যাপটি সফলভাবে ইনস্টল হয়েছে!');
   });
-
   installBtn.addEventListener('click', triggerInstall);
   installBtnManage.addEventListener('click', triggerInstall);
 }

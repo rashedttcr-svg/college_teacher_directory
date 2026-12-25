@@ -1,0 +1,70 @@
+rules_version = '2';
+
+// সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর — Firestore Security Rules
+// Firebase Console → Firestore Database → Rules ট্যাবে পেস্ট করে Publish করুন।
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email)) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
+    // অ্যাডমিন ইমেইল লিস্ট (শুধু Firebase Console থেকে অ্যাডমিনরা যুক্ত করবেন)
+    match /admins/{email} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // ব্যবহারকারীর প্রোফাইল (নিজের রোল নিজে 'admin' করতে পারবে না)
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isSignedIn() && request.auth.uid == userId
+        && request.resource.data.role == 'teacher';
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && request.resource.data.role == resource.data.role;
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    // শিক্ষক ডিরেক্টরি: লগইনকৃত সবাই পড়তে পারবে; শুধু অ্যাডমিন পরিবর্তন করতে পারবে
+    // (পাবলিক রিড চাইলে `isSignedIn()` এর বদলে `true` লিখুন)
+    match /teachers/{teacherId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // নোটিশ বোর্ড: লগইনকৃত সবাই পড়তে পারবে; শুধু অ্যাডমিন প্রকাশ/মুছতে পারবে
+    match /notices/{noticeId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // লাইভ গ্রুপ চ্যাট: লগইনকৃত সবাই পড়তে ও লিখতে পারবে; নিজের মেসেজ বা অ্যাডমিন মুছতে পারবে
+    match /messages/{msgId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000;
+      allow delete: if isSignedIn() && (resource.data.senderUid == request.auth.uid || isAdmin());
+      allow update: if false;
+    }
+
+    // কলেজের সাধারণ তথ্য (নাম ও উপ-শিরোনাম)
+    match /meta/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+  }
+}

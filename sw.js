@@ -1,12 +1,14 @@
-const CACHE_NAME = 'ttc-rangpur-directory-v2';
+const CACHE_NAME = 'ttc-rangpur-directory-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './firebase-config.js',
   './app.js',
   './manifest.json',
   './teachers.json',
   './notices.json',
+  './privacy-policy.html',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png',
@@ -37,8 +39,15 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
-  // Keep data JSON network-first so GitHub updates show up right away
-  if (url.pathname.endsWith('/teachers.json') || url.pathname.endsWith('/notices.json')) {
+  // Skip external Firebase API/realtime traffic completely
+  if (url.origin !== self.location.origin) return;
+
+  // Keep config & data JSON network-first so updates show immediately
+  if (
+    url.pathname.endsWith('/teachers.json') ||
+    url.pathname.endsWith('/notices.json') ||
+    url.pathname.endsWith('/firebase-config.js')
+  ) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
@@ -53,12 +62,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell: stale-while-revalidate for fast offline load
+  // App shell: stale-while-revalidate
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const fetchPromise = fetch(event.request)
         .then((response) => {
-          if (response.ok && url.origin === self.location.origin) {
+          if (response.ok) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
           }
