@@ -1,7 +1,7 @@
 {
-  "name": "কলেজ শিক্ষক ডিরেক্টরি",
-  "short_name": "শিক্ষক ডিরেক্টরি",
-  "description": "কলেজ শিক্ষকদের মোবাইল নম্বর, বিভাগীয় তথ্য, নোটিশ ও দ্রুত মেসেজ পাঠানোর ডিরেক্টরি অ্যাপ।",
+  "name": "সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর",
+  "short_name": "টিটিসি রংপুর",
+  "description": "সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর-এর শিক্ষকদের নাম, পদবী, বিষয়, মোবাইল নম্বর, রক্তের গ্রুপ ও মেসেজিং অ্যাপ।",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -13,19 +13,19 @@
   "categories": ["education", "utilities", "social"],
   "icons": [
     {
-      "src": "./icons/icon-192.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-maskable-512.png",
+      "src": "./icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

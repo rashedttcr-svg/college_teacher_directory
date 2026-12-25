@@ -1,16 +1,16 @@
-const CACHE_NAME = 'teacher-directory-v1';
+const CACHE_NAME = 'ttc-rangpur-directory-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './manifest.json',
-  './data/teachers.json',
-  './data/notices.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './teachers.json',
+  './notices.json',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
   // Keep data JSON network-first so GitHub updates show up right away
-  if (url.pathname.includes('/data/')) {
+  if (url.pathname.endsWith('/teachers.json') || url.pathname.endsWith('/notices.json')) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {

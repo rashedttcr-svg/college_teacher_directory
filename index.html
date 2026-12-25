@@ -4,17 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f766e" />
-  <meta name="description" content="কলেজ শিক্ষকদের মোবাইল নম্বর, বিভাগীয় তথ্য, নোটিশ বোর্ড এবং দ্রুত SMS ও WhatsApp মেসেজ পাঠানোর ডিরেক্টরি অ্যাপ।" />
+  <meta name="description" content="সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর — শিক্ষকদের নাম, পদবী, বিষয়, মোবাইল নম্বর, রক্তের গ্রুপ ও দ্রুত মেসেজ পাঠানোর ডিরেক্টরি অ্যাপ।" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="শিক্ষক ডিরেক্টরি" />
+  <meta name="apple-mobile-web-app-title" content="টিটিসি রংপুর" />
 
-  <title>কলেজ শিক্ষক ডিরেক্টরি</title>
+  <title>সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর — শিক্ষক ডিরেক্টরি</title>
 
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -33,7 +33,7 @@
             </svg>
           </div>
           <div class="brand-text">
-            <h1 id="collegeNameTitle">সরকারি মডেল কলেজ</h1>
+            <h1 id="collegeNameTitle">সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর</h1>
             <p id="collegeSubtitleText">শিক্ষক ডিরেক্টরি ও যোগাযোগ অ্যাপ</p>
           </div>
         </div>
@@ -61,7 +61,7 @@
         </div>
       </div>
 
-      <!-- Offline / Demo Status Bar -->
+      <!-- Offline Status Bar -->
       <div id="offlineBanner" class="status-banner hidden">
         <span>অফলাইন মোড চালু — সংরক্ষিত তথ্য দেখানো হচ্ছে।</span>
       </div>
@@ -69,7 +69,7 @@
       <!-- Directory Summary Stats -->
       <div class="header-stats" id="headerStats">
         <div class="stat-pill"><strong id="statTotalTeachers">০</strong> <span>জন শিক্ষক</span></div>
-        <div class="stat-pill"><strong id="statTotalDepts">০</strong> <span>টি বিভাগ</span></div>
+        <div class="stat-pill"><strong id="statTotalSubjects">০</strong> <span>টি বিষয়</span></div>
         <div class="stat-pill"><strong id="statTotalNotices">০</strong> <span>টি নোটিশ</span></div>
       </div>
     </header>
@@ -84,7 +84,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input type="search" id="searchInput" placeholder="নাম, মোবাইল, বিভাগ, রক্তের গ্রুপ বা কক্ষ খুঁজুন..." autocomplete="off" />
+            <input type="search" id="searchInput" placeholder="নাম, পদবী, বিষয়, মোবাইল বা রক্তের গ্রুপ খুঁজুন..." autocomplete="off" />
             <button id="clearSearchBtn" class="clear-btn hidden" aria-label="খোঁজা মুছুন">✕</button>
           </div>
           <div class="filter-row">
@@ -100,14 +100,14 @@
               <option value="O-">O-</option>
             </select>
             <select id="sortSelect" class="compact-select" aria-label="সাজানোর নিয়ম">
-              <option value="role">সাজানো: পদবি অনুসারে</option>
+              <option value="role">সাজানো: পদবী অনুসারে</option>
               <option value="name">সাজানো: নাম (অ-হ)</option>
-              <option value="dept">সাজানো: বিভাগ অনুসারে</option>
+              <option value="subject">সাজানো: বিষয় অনুসারে</option>
             </select>
           </div>
         </div>
 
-        <div id="deptChips" class="chip-scroll" role="tablist" aria-label="বিভাগ সমূহ"></div>
+        <div id="subjectChips" class="chip-scroll" role="tablist" aria-label="বিষয় সমূহ"></div>
 
         <div class="list-meta">
           <span id="resultCountText">মোট ০ জন শিক্ষক পাওয়া গেছে</span>
@@ -119,7 +119,7 @@
         <div id="emptyTeacherState" class="empty-state hidden">
           <div class="empty-icon">🔍</div>
           <h3>কোনো শিক্ষক পাওয়া যায়নি</h3>
-          <p>অন্য নাম, বিভাগ বা রক্তের গ্রুপ দিয়ে খুঁজে দেখুন।</p>
+          <p>অন্য নাম, বিষয় বা রক্তের গ্রুপ দিয়ে খুঁজে দেখুন।</p>
           <button id="resetFiltersBtn" class="btn btn-secondary">ফিল্টার রিসেট করুন</button>
         </div>
 
@@ -135,7 +135,7 @@
         <div class="panel-card">
           <div class="panel-title-row">
             <h2>বার্তা / মেসেজ পাঠান</h2>
-            <span class="badge badge-teal">বিনামূল্যে SMS ও WhatsApp</span>
+            <span class="badge badge-teal">SMS ও WhatsApp</span>
           </div>
           <p class="helper-text">
             একাধিক শিক্ষককে একসাথে ফোনের নিজস্ব <strong>SMS</strong> অ্যাপে অথবা <strong>WhatsApp</strong>-এ আলাদাভাবে দ্রুত মেসেজ পাঠাতে পারবেন। কোনো সার্ভার খরচ নেই।
@@ -143,15 +143,15 @@
 
           <!-- Mode tabs -->
           <div class="segmented-control" role="tablist">
-            <button class="seg-btn active" data-msg-mode="dept">বিভাগ অনুযায়ী</button>
+            <button class="seg-btn active" data-msg-mode="subject">বিষয় অনুযায়ী</button>
             <button class="seg-btn" data-msg-mode="custom">নির্বাচিত</button>
             <button class="seg-btn" data-msg-mode="all">সকল শিক্ষক</button>
           </div>
 
-          <!-- Dept selector -->
-          <div id="msgDeptSelector" class="field-group">
-            <label for="msgDeptSelect">বিভাগ নির্বাচন করুন</label>
-            <select id="msgDeptSelect" class="form-control"></select>
+          <!-- Subject selector -->
+          <div id="msgSubjectSelector" class="field-group">
+            <label for="msgSubjectSelect">বিষয় নির্বাচন করুন</label>
+            <select id="msgSubjectSelect" class="form-control"></select>
           </div>
 
           <!-- Recipients preview & checklist -->
@@ -248,11 +248,11 @@
           <h2>কলেজের তথ্য</h2>
           <div class="field-group">
             <label for="settingCollegeName">কলেজের নাম</label>
-            <input type="text" id="settingCollegeName" class="form-control" placeholder="যেমন: সরকারি মডেল কলেজ" />
+            <input type="text" id="settingCollegeName" class="form-control" value="সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর" />
           </div>
           <div class="field-group">
             <label for="settingCollegeSubtitle">উপ-শিরোনাম</label>
-            <input type="text" id="settingCollegeSubtitle" class="form-control" placeholder="যেমন: শিক্ষক ডিরেক্টরি ও যোগাযোগ অ্যাপ" />
+            <input type="text" id="settingCollegeSubtitle" class="form-control" value="শিক্ষক ডিরেক্টরি ও যোগাযোগ অ্যাপ" />
           </div>
           <button id="saveCollegeInfoBtn" class="btn btn-primary btn-block">তথ্য সংরক্ষণ করুন</button>
         </div>
@@ -261,7 +261,7 @@
         <div class="panel-card">
           <h2>ডিরেক্টরি ডেটা পরিচালনা</h2>
           <p class="helper-text">
-            আপনার পরিবর্তনগুলো এই ফোনে সংরক্ষিত থাকে। সবার ফোনে আপডেট দিতে <strong>teachers.json এক্সপোর্ট</strong> করে GitHub-এর <code>data/teachers.json</code> ফাইলে রিপ্লেস করুন।
+            আপনার পরিবর্তনগুলো এই ফোনে সংরক্ষিত থাকে। সবার ফোনে আপডেট দিতে <strong>teachers.json এক্সপোর্ট</strong> করে GitHub-এর <code>teachers.json</code> ফাইলে রিপ্লেস করুন।
           </p>
           <div class="action-grid">
             <button id="manageAddTeacherBtn" class="action-tile">
@@ -288,26 +288,24 @@
           <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" />
           <div class="btn-grid mt-12">
             <button id="exportNoticesBtn" class="btn btn-secondary btn-sm">notices.json এক্সপোর্ট</button>
-            <button id="resetDemoDataBtn" class="btn btn-danger-outline btn-sm">নমুনা তথ্যে রিসেট</button>
+            <button id="resetDemoDataBtn" class="btn btn-danger-outline btn-sm">মূল তথ্যে রিসেট</button>
           </div>
         </div>
 
         <!-- Android / GitHub Guide Inside App -->
         <div class="panel-card">
-          <h2>GitHub দিয়ে Android ফোনে চালান</h2>
+          <h2>Android ফোনে ইনস্টল করুন</h2>
           <ol class="guide-steps">
-            <li>GitHub-এ নতুন পাবলিক রিপোজিটরি খুলে এই ফাইলগুলো আপলোড করুন।</li>
+            <li>GitHub রিপোজিটরিতে সব ফাইল (একই মূল ফোল্ডারে) আপলোড করুন।</li>
             <li><strong>Settings → Pages</strong>-এ গিয়ে Branch হিসেবে <code>main</code> সিলেক্ট করে Save করুন।</li>
-            <li>পাওয়া লিংকটি (<code>https://username.github.io/repo/</code>) Android ফোনের <strong>Chrome</strong> ব্রাউজারে খুলুন।</li>
-            <li>Chrome মেনু (⋮) → <strong>"Install app" / "Add to Home screen"</strong> চাপুন — ফোনের হোম স্ক্রিনে অ্যাপ আইকন চলে আসবে!</li>
-            <li>আসল <strong>.apk</strong> ফাইল চাইলে GitHub-এর <strong>Actions</strong> ট্যাব থেকে <em>"Build Android APK"</em> চালিয়ে ডাউনলোড করতে পারবেন।</li>
+            <li>লিংকটি Android ফোনের <strong>Chrome</strong> ব্রাউজারে খুলে <strong>⋮ → "Install app"</strong> চাপুন।</li>
           </ol>
           <button id="installBtnManage" class="btn btn-primary btn-block hidden">এখনই ফোনে অ্যাপ ইনস্টল করুন</button>
         </div>
 
         <div class="panel-card info-footer">
-          <p><strong>সংস্করণ:</strong> ১.০.০ (PWA + GitHub Actions Ready)</p>
-          <p id="dataSourceText">ডেটা উৎস: নমুনা তথ্য (data/teachers.json)</p>
+          <p><strong>সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর</strong></p>
+          <p id="dataSourceText">ডেটা উৎস: teachers.json</p>
         </div>
       </section>
     </main>
@@ -352,9 +350,9 @@
     </div>
   </div>
 
-  <!-- MODAL: ADD / EDIT TEACHER -->
+  <!-- MODAL: ADD / EDIT TEACHER (ONLY 5 FIELDS) -->
   <div id="teacherFormModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="teacherFormTitle">
-    <div class="modal-sheet modal-sheet-tall">
+    <div class="modal-sheet">
       <div class="sheet-handle"></div>
       <div class="modal-header">
         <h3 id="teacherFormTitle">নতুন শিক্ষক যোগ করুন</h3>
@@ -362,56 +360,54 @@
       </div>
       <form id="teacherForm" class="modal-form">
         <input type="hidden" id="tfId" />
+
         <div class="field-group">
-          <label for="tfName">শিক্ষকের পূর্ণ নাম *</label>
+          <label for="tfName">নাম *</label>
           <input type="text" id="tfName" class="form-control" required placeholder="যেমন: মো. আবদুল করিম" />
         </div>
-        <div class="form-grid-2">
-          <div class="field-group">
-            <label for="tfDesignation">পদবি *</label>
-            <input type="text" id="tfDesignation" class="form-control" required list="designationList" placeholder="যেমন: সহকারী অধ্যাপক" />
-            <datalist id="designationList">
-              <option value="অধ্যক্ষ"></option>
-              <option value="উপাধ্যক্ষ"></option>
-              <option value="অধ্যাপক ও বিভাগীয় প্রধান"></option>
-              <option value="অধ্যাপক"></option>
-              <option value="সহযোগী অধ্যাপক"></option>
-              <option value="সহকারী অধ্যাপক"></option>
-              <option value="প্রভাষক"></option>
-            </datalist>
-          </div>
-          <div class="field-group">
-            <label for="tfDepartment">বিভাগ *</label>
-            <input type="text" id="tfDepartment" class="form-control" required list="departmentList" placeholder="যেমন: বাংলা" />
-            <datalist id="departmentList">
-              <option value="প্রশাসন"></option>
-              <option value="বাংলা"></option>
-              <option value="ইংরেজি"></option>
-              <option value="গণিত"></option>
-              <option value="পদার্থবিজ্ঞান"></option>
-              <option value="রসায়ন"></option>
-              <option value="জীববিজ্ঞান"></option>
-              <option value="আইসিটি"></option>
-              <option value="অর্থনীতি"></option>
-              <option value="হিসাববিজ্ঞান"></option>
-              <option value="রাষ্ট্রবিজ্ঞান"></option>
-              <option value="ইতিহাস"></option>
-              <option value="ইসলামের ইতিহাস"></option>
-              <option value="দর্শন"></option>
-            </datalist>
-          </div>
+
+        <div class="field-group">
+          <label for="tfDesignation">পদবী *</label>
+          <input type="text" id="tfDesignation" class="form-control" required list="designationList" placeholder="যেমন: সহকারী অধ্যাপক" />
+          <datalist id="designationList">
+            <option value="অধ্যক্ষ"></option>
+            <option value="উপাধ্যক্ষ"></option>
+            <option value="অধ্যাপক"></option>
+            <option value="সহযোগী অধ্যাপক"></option>
+            <option value="সহকারী অধ্যাপক"></option>
+            <option value="প্রভাষক"></option>
+          </datalist>
         </div>
+
+        <div class="field-group">
+          <label for="tfSubject">বিষয় *</label>
+          <input type="text" id="tfSubject" class="form-control" required list="subjectList" placeholder="যেমন: শিক্ষা, বাংলা, ইংরেজি" />
+          <datalist id="subjectList">
+            <option value="প্রশাসন"></option>
+            <option value="শিক্ষা"></option>
+            <option value="বাংলা"></option>
+            <option value="ইংরেজি"></option>
+            <option value="গণিত"></option>
+            <option value="পদার্থবিজ্ঞান"></option>
+            <option value="রসায়ন"></option>
+            <option value="জীববিজ্ঞান"></option>
+            <option value="আইসিটি"></option>
+            <option value="ভূগোল"></option>
+            <option value="ইতিহাস"></option>
+            <option value="সমাজবিজ্ঞান"></option>
+            <option value="রাষ্ট্রবিজ্ঞান"></option>
+            <option value="অর্থনীতি"></option>
+            <option value="মনোবিজ্ঞান"></option>
+            <option value="ইসলাম শিক্ষা"></option>
+            <option value="গ্রন্থাগার বিজ্ঞান"></option>
+          </datalist>
+        </div>
+
         <div class="form-grid-2">
           <div class="field-group">
             <label for="tfPhone">মোবাইল নম্বর *</label>
             <input type="tel" id="tfPhone" class="form-control" required placeholder="017XXXXXXXX" />
           </div>
-          <div class="field-group">
-            <label for="tfAltPhone">বিকল্প নম্বর</label>
-            <input type="tel" id="tfAltPhone" class="form-control" placeholder="018XXXXXXXX" />
-          </div>
-        </div>
-        <div class="form-grid-2">
           <div class="field-group">
             <label for="tfBloodGroup">রক্তের গ্রুপ</label>
             <select id="tfBloodGroup" class="form-control">
@@ -422,34 +418,9 @@
               <option value="O+">O+</option><option value="O-">O-</option>
             </select>
           </div>
-          <div class="field-group">
-            <label for="tfRoom">কক্ষ / ভবন</label>
-            <input type="text" id="tfRoom" class="form-control" placeholder="যেমন: বিজ্ঞান ভবন ৩০১" />
-          </div>
         </div>
-        <div class="field-group">
-          <label for="tfEmail">ইমেইল</label>
-          <input type="email" id="tfEmail" class="form-control" placeholder="teacher@college.edu.bd" />
-        </div>
-        <div class="form-grid-2">
-          <div class="field-group">
-            <label for="tfQualification">শিক্ষাগত যোগ্যতা</label>
-            <input type="text" id="tfQualification" class="form-control" placeholder="যেমন: এম.এসসি." />
-          </div>
-          <div class="field-group">
-            <label for="tfJoiningDate">যোগদানের তারিখ</label>
-            <input type="date" id="tfJoiningDate" class="form-control" />
-          </div>
-        </div>
-        <div class="field-group">
-          <label for="tfSubjects">পাঠদানের বিষয়</label>
-          <input type="text" id="tfSubjects" class="form-control" placeholder="যেমন: উচ্চতর গণিত, ক্যালকুলাস" />
-        </div>
-        <div class="field-group">
-          <label for="tfNote">অতিরিক্ত তথ্য / নোট</label>
-          <textarea id="tfNote" class="form-control" rows="2" placeholder="যেমন: অফিস সময় বা অতিরিক্ত দায়িত্ব"></textarea>
-        </div>
-        <div class="btn-grid">
+
+        <div class="btn-grid mt-12">
           <button type="button" class="btn btn-secondary" data-close-modal="teacherFormModal">বাতিল</button>
           <button type="submit" class="btn btn-primary">সংরক্ষণ করুন</button>
         </div>

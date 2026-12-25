@@ -1,19 +1,20 @@
 /* ==========================================================
-   কলেজ শিক্ষক ডিরেক্টরি — Main Application Logic (app.js)
-   Zero-dependency vanilla JS PWA + Android SMS/WhatsApp Ready
+   সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর — শিক্ষক ডিরেক্টরি (app.js)
+   5 fields: নাম, পদবী, বিষয়, মোবাইল নম্বর, রক্তের গ্রুপ
+   Flat-root paths for hassle-free GitHub Pages & Android APK
    ========================================================== */
 
 'use strict';
 
 const STORAGE_KEYS = {
-  TEACHERS: 'ctd_teachers_v1',
-  TEACHERS_MODIFIED: 'ctd_teachers_modified_v1',
-  COLLEGE_INFO: 'ctd_college_info_v1',
-  NOTICES: 'ctd_notices_v1',
-  NOTICES_MODIFIED: 'ctd_notices_modified_v1',
-  FAVORITES: 'ctd_favorites_v1',
-  HISTORY: 'ctd_msg_history_v1',
-  THEME: 'ctd_theme_v1'
+  TEACHERS: 'ttcr_teachers_v2',
+  TEACHERS_MODIFIED: 'ttcr_teachers_modified_v2',
+  COLLEGE_INFO: 'ttcr_college_info_v2',
+  NOTICES: 'ttcr_notices_v2',
+  NOTICES_MODIFIED: 'ttcr_notices_modified_v2',
+  FAVORITES: 'ttcr_favorites_v2',
+  HISTORY: 'ttcr_msg_history_v2',
+  THEME: 'ttcr_theme_v2'
 };
 
 const AVATAR_COLORS = [
@@ -25,7 +26,7 @@ const AVATAR_COLORS = [
 const MESSAGE_TEMPLATES = [
   {
     label: 'একাডেমিক সভা',
-    text: 'আসসালামু আলাইকুম। আগামী [তারিখ] সকাল [সময়] ঘটিকায় কলেজ মিলনায়তনে একাডেমিক সভা অনুষ্ঠিত হবে। সকলকে উপস্থিত থাকার জন্য অনুরোধ করা হলো।'
+    text: 'আসসালামু আলাইকুম। আগামী [তারিখ] সকাল [সময়] ঘটিকায় কলেজ মিলনায়তনে একাডেমিক সভা অনুষ্ঠিত হবে। সকলকে উপস্থিত থাকার জন্য অনুরোধ করা হলো। — সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর'
   },
   {
     label: 'জরুরি নোটিশ',
@@ -41,39 +42,29 @@ const MESSAGE_TEMPLATES = [
   },
   {
     label: 'শুভেচ্ছা বার্তা',
-    text: 'আসসালামু আলাইকুম ও আন্তরিক শুভেচ্ছা। আপনাদের সকলের সুস্বাস্থ্য ও দীর্ঘায়ু কামনা করছি। — কলেজ প্রশাসন'
+    text: 'আসসালামু আলাইকুম ও আন্তরিক শুভেচ্ছা। আপনাদের সকলের সুস্বাস্থ্য ও দীর্ঘায়ু কামনা করছি। — সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর'
   }
 ];
 
-const ROLE_ORDER_MAP = [
-  { key: 'অধ্যক্ষ', order: 1 },
-  { key: 'উপাধ্যক্ষ', order: 2 },
-  { key: 'বিভাগীয় প্রধান', order: 3 },
-  { key: 'অধ্যাপক', order: 3 },
-  { key: 'সহযোগী অধ্যাপক', order: 4 },
-  { key: 'সহকারী অধ্যাপক', order: 5 },
-  { key: 'প্রভাষক', order: 6 }
-];
-
 const state = {
-  collegeName: 'সরকারি মডেল কলেজ',
+  collegeName: 'সরকারি টিচার্স ট্রেনিং কলেজ, রংপুর',
   collegeSubtitle: 'শিক্ষক ডিরেক্টরি ও যোগাযোগ অ্যাপ',
   teachers: [],
   notices: [],
   favorites: new Set(),
   history: [],
   activeView: 'directory',
-  selectedDept: '', // '' = all, '__FAV__' = favorites
+  selectedSubject: '', // '' = all, '__FAV__' = favorites
   searchQuery: '',
   bloodFilter: '',
   sortBy: 'role',
-  msgMode: 'dept', // 'dept' | 'custom' | 'all'
-  msgDept: '',
+  msgMode: 'subject', // 'subject' | 'custom' | 'all'
+  msgSubject: '',
   selectedRecipients: new Set(),
   noticeCat: '',
   waSentIds: new Set(),
   deferredInstallPrompt: null,
-  dataSourceLabel: 'data/teachers.json'
+  dataSourceLabel: 'teachers.json'
 };
 
 /* ---------------- Helpers ---------------- */
@@ -93,9 +84,7 @@ function escapeHtml(str) {
 }
 
 function normalizePhone(raw) {
-  const digits = String(raw ?? '').replace(/[^\d+]/g, '');
-  if (!digits) return '';
-  return digits;
+  return String(raw ?? '').replace(/[^\d+]/g, '');
 }
 
 function phoneForWhatsApp(raw) {
@@ -121,11 +110,22 @@ function inferRoleOrder(designation) {
   if (text.includes('অধ্যক্ষ')) return 1;
   if (text.includes('সহকারী অধ্যাপক')) return 5;
   if (text.includes('সহযোগী অধ্যাপক')) return 4;
-  if (text.includes('বিভাগীয় প্রধান')) return 3;
   if (text.includes('অধ্যাপক')) return 3;
   if (text.includes('প্রভাষক')) return 6;
-  const hit = ROLE_ORDER_MAP.find((r) => text.includes(r.key));
-  return hit ? hit.order : 9;
+  return 9;
+}
+
+function normalizeTeacherRecord(t, fallbackId) {
+  const designation = String(t.designation || 'শিক্ষক').trim();
+  const subject = String(t.subject || t.department || 'সাধারণ').trim();
+  return {
+    id: t.id || fallbackId,
+    name: String(t.name || 'নাম নেই').trim(),
+    designation,
+    subject,
+    phone: String(t.phone || '').trim(),
+    bloodGroup: String(t.bloodGroup || '').trim()
+  };
 }
 
 function getInitials(name) {
@@ -222,7 +222,6 @@ function formatDateBn(isoDate) {
 }
 
 function isGsm7(text) {
-  // Basic check: Bengali or emoji or non-ASCII triggers UCS-2 (70 chars/SMS)
   return /^[\x00-\x7F\n\r]*$/.test(text);
 }
 
@@ -251,8 +250,7 @@ async function initApp() {
 function initTheme() {
   const saved = localStorage.getItem(STORAGE_KEYS.THEME);
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const isDark = saved ? saved === 'dark' : prefersDark;
-  applyTheme(isDark);
+  applyTheme(saved ? saved === 'dark' : prefersDark);
 }
 
 function applyTheme(isDark) {
@@ -284,41 +282,26 @@ async function loadTeachers() {
   const savedInfo = loadJson(STORAGE_KEYS.COLLEGE_INFO, null);
 
   if (modified && Array.isArray(cached)) {
-    state.teachers = cached;
+    state.teachers = cached.map((t, i) => normalizeTeacherRecord(t, `t-${i + 1}`));
     state.dataSourceLabel = 'ফোনে সংরক্ষিত কাস্টম ডেটা (এক্সপোর্ট করে GitHub-এ দিন)';
     return;
   }
 
   try {
-    const res = await fetch('./data/teachers.json', { cache: 'no-cache' });
+    const res = await fetch('./teachers.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     const list = Array.isArray(data) ? data : (Array.isArray(data.teachers) ? data.teachers : []);
-    state.teachers = list.map((t, idx) => ({
-      id: t.id || `t-${idx + 1}`,
-      name: t.name || 'নাম নেই',
-      designation: t.designation || 'শিক্ষক',
-      department: t.department || 'সাধারণ',
-      phone: t.phone || '',
-      altPhone: t.altPhone || '',
-      email: t.email || '',
-      room: t.room || '',
-      bloodGroup: t.bloodGroup || '',
-      qualification: t.qualification || '',
-      joiningDate: t.joiningDate || '',
-      subjects: t.subjects || '',
-      note: t.note || '',
-      roleOrder: typeof t.roleOrder === 'number' ? t.roleOrder : inferRoleOrder(t.designation)
-    }));
+    state.teachers = list.map((t, idx) => normalizeTeacherRecord(t, `t-${idx + 1}`));
     if (!savedInfo && !Array.isArray(data)) {
       if (data.collegeName) state.collegeName = data.collegeName;
       if (data.collegeSubtitle) state.collegeSubtitle = data.collegeSubtitle;
     }
     saveJson(STORAGE_KEYS.TEACHERS, state.teachers);
-    state.dataSourceLabel = 'অনলাইন/সার্ভার ডেটা (data/teachers.json)';
+    state.dataSourceLabel = 'অনলাইন ডেটা (teachers.json)';
   } catch {
     if (Array.isArray(cached)) {
-      state.teachers = cached;
+      state.teachers = cached.map((t, i) => normalizeTeacherRecord(t, `t-${i + 1}`));
       state.dataSourceLabel = 'ক্যাশকৃত ডেটা (অফলাইন)';
     } else {
       state.teachers = [];
@@ -335,7 +318,7 @@ async function loadNotices() {
     return;
   }
   try {
-    const res = await fetch('./data/notices.json', { cache: 'no-cache' });
+    const res = await fetch('./notices.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     state.notices = Array.isArray(data) ? data : (Array.isArray(data.notices) ? data.notices : []);
@@ -347,17 +330,17 @@ async function loadNotices() {
 
 /* ---------------- Rendering ---------------- */
 
-function getDepartments() {
+function getSubjects() {
   const set = new Set();
   state.teachers.forEach((t) => {
-    if (t.department) set.add(t.department.trim());
+    if (t.subject) set.add(t.subject.trim());
   });
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'bn'));
 }
 
 function renderAll() {
   renderHeader();
-  renderDeptChips();
+  renderSubjectChips();
   renderTeacherList();
   renderMessagingControls();
   renderTemplates();
@@ -370,20 +353,20 @@ function renderHeader() {
   document.getElementById('collegeNameTitle').textContent = state.collegeName;
   document.getElementById('collegeSubtitleText').textContent = state.collegeSubtitle;
   document.getElementById('statTotalTeachers').textContent = toBnDigits(state.teachers.length);
-  document.getElementById('statTotalDepts').textContent = toBnDigits(getDepartments().length);
+  document.getElementById('statTotalSubjects').textContent = toBnDigits(getSubjects().length);
   document.getElementById('statTotalNotices').textContent = toBnDigits(state.notices.length);
   document.getElementById('dataSourceText').textContent = `ডেটা উৎস: ${state.dataSourceLabel}`;
 }
 
-function renderDeptChips() {
-  const container = document.getElementById('deptChips');
-  const depts = getDepartments();
+function renderSubjectChips() {
+  const container = document.getElementById('subjectChips');
+  const subjects = getSubjects();
   const favCount = state.teachers.filter((t) => state.favorites.has(t.id)).length;
 
-  let html = `<button class="chip ${state.selectedDept === '' ? 'active' : ''}" data-dept="">সব (${toBnDigits(state.teachers.length)})</button>`;
-  html += `<button class="chip ${state.selectedDept === '__FAV__' ? 'active' : ''}" data-dept="__FAV__">★ প্রিয় (${toBnDigits(favCount)})</button>`;
-  depts.forEach((dept) => {
-    html += `<button class="chip ${state.selectedDept === dept ? 'active' : ''}" data-dept="${escapeHtml(dept)}">${escapeHtml(dept)}</button>`;
+  let html = `<button class="chip ${state.selectedSubject === '' ? 'active' : ''}" data-subject="">সব (${toBnDigits(state.teachers.length)})</button>`;
+  html += `<button class="chip ${state.selectedSubject === '__FAV__' ? 'active' : ''}" data-subject="__FAV__">★ প্রিয় (${toBnDigits(favCount)})</button>`;
+  subjects.forEach((subject) => {
+    html += `<button class="chip ${state.selectedSubject === subject ? 'active' : ''}" data-subject="${escapeHtml(subject)}">${escapeHtml(subject)}</button>`;
   });
   container.innerHTML = html;
 }
@@ -391,14 +374,11 @@ function renderDeptChips() {
 function getFilteredTeachers() {
   const q = state.searchQuery.trim().toLowerCase();
   const filtered = state.teachers.filter((t) => {
-    if (state.selectedDept === '__FAV__' && !state.favorites.has(t.id)) return false;
-    if (state.selectedDept && state.selectedDept !== '__FAV__' && t.department !== state.selectedDept) return false;
+    if (state.selectedSubject === '__FAV__' && !state.favorites.has(t.id)) return false;
+    if (state.selectedSubject && state.selectedSubject !== '__FAV__' && t.subject !== state.selectedSubject) return false;
     if (state.bloodFilter && t.bloodGroup !== state.bloodFilter) return false;
     if (q) {
-      const hay = [
-        t.name, t.designation, t.department, t.phone, t.altPhone,
-        t.email, t.room, t.bloodGroup, t.subjects, t.qualification, t.note
-      ].join(' ').toLowerCase();
+      const hay = [t.name, t.designation, t.subject, t.phone, t.bloodGroup].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -408,12 +388,12 @@ function getFilteredTeachers() {
     if (state.sortBy === 'name') {
       return a.name.localeCompare(b.name, 'bn');
     }
-    if (state.sortBy === 'dept') {
-      const d = a.department.localeCompare(b.department, 'bn');
-      if (d !== 0) return d;
-      return (a.roleOrder || 9) - (b.roleOrder || 9);
+    if (state.sortBy === 'subject') {
+      const s = a.subject.localeCompare(b.subject, 'bn');
+      if (s !== 0) return s;
+      return inferRoleOrder(a.designation) - inferRoleOrder(b.designation);
     }
-    const r = (a.roleOrder || 9) - (b.roleOrder || 9);
+    const r = inferRoleOrder(a.designation) - inferRoleOrder(b.designation);
     if (r !== 0) return r;
     return a.name.localeCompare(b.name, 'bn');
   });
@@ -439,7 +419,7 @@ function renderTeacherList() {
     const telHref = normalizePhone(t.phone);
     const smsHref = phoneForSms(t.phone);
     const waDigits = phoneForWhatsApp(t.phone);
-    const color = getAvatarColor(t.id + t.department);
+    const color = getAvatarColor(t.id + t.subject);
 
     return `
       <article class="teacher-card" data-teacher-id="${escapeHtml(t.id)}">
@@ -452,14 +432,13 @@ function renderTeacherList() {
             </div>
             <p class="teacher-designation">${escapeHtml(t.designation)}</p>
             <div class="tag-row">
-              <span class="badge badge-teal">${escapeHtml(t.department)}</span>
+              <span class="badge badge-teal">${escapeHtml(t.subject)}</span>
               ${t.bloodGroup ? `<span class="badge badge-blood">${escapeHtml(t.bloodGroup)}</span>` : ''}
             </div>
           </div>
         </div>
         <div class="teacher-phone-line">
           <span class="teacher-phone-text">${ICONS.phone} ${escapeHtml(t.phone || 'নম্বর নেই')}</span>
-          ${t.room ? `<span class="room-hint">কক্ষ: ${escapeHtml(t.room)}</span>` : ''}
         </div>
         <div class="card-actions">
           <a class="action-btn action-call" href="tel:${escapeHtml(telHref)}" aria-label="কল করুন">${ICONS.call}<span>কল</span></a>
@@ -474,22 +453,10 @@ function renderTeacherList() {
 function openTeacherDetail(id) {
   const t = state.teachers.find((item) => item.id === id);
   if (!t) return;
-  const color = getAvatarColor(t.id + t.department);
+  const color = getAvatarColor(t.id + t.subject);
   const telHref = normalizePhone(t.phone);
   const smsHref = phoneForSms(t.phone);
   const waDigits = phoneForWhatsApp(t.phone);
-
-  const infoRows = [
-    { label: 'মোবাইল নম্বর', value: t.phone, ltr: true },
-    t.altPhone ? { label: 'বিকল্প নম্বর', value: t.altPhone, ltr: true } : null,
-    t.email ? { label: 'ইমেইল', value: t.email, ltr: true } : null,
-    t.bloodGroup ? { label: 'রক্তের গ্রুপ', value: t.bloodGroup, ltr: true } : null,
-    t.room ? { label: 'কক্ষ / ভবন', value: t.room } : null,
-    t.qualification ? { label: 'শিক্ষাগত যোগ্যতা', value: t.qualification } : null,
-    t.subjects ? { label: 'পাঠদানের বিষয়', value: t.subjects } : null,
-    t.joiningDate ? { label: 'যোগদানের তারিখ', value: formatDateBn(t.joiningDate) } : null,
-    t.note ? { label: 'অতিরিক্ত নোট', value: t.note } : null
-  ].filter(Boolean);
 
   document.getElementById('teacherDetailContent').innerHTML = `
     <div class="detail-hero">
@@ -498,7 +465,7 @@ function openTeacherDetail(id) {
         <h3 id="detailTeacherName">${escapeHtml(t.name)}</h3>
         <p>${escapeHtml(t.designation)}</p>
         <div class="tag-row">
-          <span class="badge badge-teal">${escapeHtml(t.department)}</span>
+          <span class="badge badge-teal">${escapeHtml(t.subject)}</span>
           ${t.bloodGroup ? `<span class="badge badge-blood">রক্ত: ${escapeHtml(t.bloodGroup)}</span>` : ''}
         </div>
       </div>
@@ -512,19 +479,34 @@ function openTeacherDetail(id) {
     </div>
 
     <div class="detail-info-grid">
-      ${infoRows.map((row) => `
-        <div class="detail-row">
-          <span class="detail-label">${escapeHtml(row.label)}</span>
-          <span class="detail-value ${row.ltr ? 'ltr-val' : ''}">${escapeHtml(row.value)}</span>
-        </div>
-      `).join('')}
+      <div class="detail-row">
+        <span class="detail-label">নাম</span>
+        <span class="detail-value">${escapeHtml(t.name)}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">পদবী</span>
+        <span class="detail-value">${escapeHtml(t.designation)}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">বিষয়</span>
+        <span class="detail-value">${escapeHtml(t.subject)}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">মোবাইল নম্বর</span>
+        <span class="detail-value ltr-val">${escapeHtml(t.phone || 'নম্বর নেই')}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">রক্তের গ্রুপ</span>
+        <span class="detail-value ltr-val">${escapeHtml(t.bloodGroup || 'দেওয়া নেই')}</span>
+      </div>
     </div>
 
     <div class="btn-grid">
       <button type="button" class="btn btn-secondary btn-sm" data-detail-action="copy-phone" data-val="${escapeHtml(t.phone)}">নম্বর কপি</button>
       <button type="button" class="btn btn-secondary btn-sm" data-detail-action="vcard" data-id="${escapeHtml(t.id)}">ফোনে সেভ (vCard)</button>
-      <button type="button" class="btn btn-outline btn-sm" data-detail-action="quick-msg" data-id="${escapeHtml(t.id)}">টেমপ্লেট মেসেজ</button>
-      ${t.email ? `<a class="btn btn-secondary btn-sm" href="mailto:${escapeHtml(t.email)}">ইমেইল পাঠান</a>` : `<button type="button" class="btn btn-secondary btn-sm" disabled>ইমেইল নেই</button>`}
+    </div>
+    <div class="btn-row-single">
+      <button type="button" class="btn btn-outline btn-sm" data-detail-action="quick-msg" data-id="${escapeHtml(t.id)}">টেমপ্লেট মেসেজ পাঠান</button>
     </div>
     <div class="btn-grid mt-12">
       <button type="button" class="btn btn-secondary btn-sm" data-detail-action="edit" data-id="${escapeHtml(t.id)}">সম্পাদনা করুন</button>
@@ -536,19 +518,15 @@ function openTeacherDetail(id) {
 
 function downloadVCard(teacher) {
   const cleanPhone = normalizePhone(teacher.phone);
-  const altClean = normalizePhone(teacher.altPhone);
   const vcf = [
     'BEGIN:VCARD',
     'VERSION:3.0',
     `FN:${teacher.name}`,
     `N:${teacher.name};;;;`,
-    `ORG:${state.collegeName};${teacher.department}`,
+    `ORG:${state.collegeName};${teacher.subject}`,
     `TITLE:${teacher.designation}`,
     cleanPhone ? `TEL;TYPE=CELL:${cleanPhone}` : '',
-    altClean ? `TEL;TYPE=WORK:${altClean}` : '',
-    teacher.email ? `EMAIL:${teacher.email}` : '',
-    teacher.room ? `ADR;TYPE=WORK:;;${teacher.room};;;;` : '',
-    `NOTE:রক্তের গ্রুপ: ${teacher.bloodGroup || 'অজানা'} | ${teacher.note || ''}`,
+    teacher.bloodGroup ? `NOTE:রক্তের গ্রুপ: ${teacher.bloodGroup} | বিষয়: ${teacher.subject}` : `NOTE:বিষয়: ${teacher.subject}`,
     'END:VCARD'
   ].filter(Boolean).join('\r\n');
   downloadFile(`${teacher.id}-contact.vcf`, vcf, 'text/vcard;charset=utf-8');
@@ -558,27 +536,27 @@ function downloadVCard(teacher) {
 /* ---------------- Messaging View ---------------- */
 
 function renderMessagingControls() {
-  const depts = getDepartments();
-  const select = document.getElementById('msgDeptSelect');
-  const prevDept = state.msgDept;
-  select.innerHTML = depts.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
-  if (prevDept && depts.includes(prevDept)) {
-    state.msgDept = prevDept;
+  const subjects = getSubjects();
+  const select = document.getElementById('msgSubjectSelect');
+  const prevSubject = state.msgSubject;
+  select.innerHTML = subjects.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  if (prevSubject && subjects.includes(prevSubject)) {
+    state.msgSubject = prevSubject;
   } else {
-    state.msgDept = depts[0] || '';
+    state.msgSubject = subjects[0] || '';
   }
-  select.value = state.msgDept;
+  select.value = state.msgSubject;
 
-  document.getElementById('msgDeptSelector').classList.toggle('hidden', state.msgMode !== 'dept');
+  document.getElementById('msgSubjectSelector').classList.toggle('hidden', state.msgMode !== 'subject');
   document.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.msgMode === state.msgMode);
   });
 
   if (state.msgMode === 'all') {
     state.selectedRecipients = new Set(state.teachers.map((t) => t.id));
-  } else if (state.msgMode === 'dept') {
+  } else if (state.msgMode === 'subject') {
     state.selectedRecipients = new Set(
-      state.teachers.filter((t) => t.department === state.msgDept).map((t) => t.id)
+      state.teachers.filter((t) => t.subject === state.msgSubject).map((t) => t.id)
     );
   }
   renderRecipientChecklist();
@@ -587,8 +565,8 @@ function renderMessagingControls() {
 function renderRecipientChecklist() {
   const container = document.getElementById('recipientChecklist');
   let list = state.teachers;
-  if (state.msgMode === 'dept') {
-    list = state.teachers.filter((t) => t.department === state.msgDept);
+  if (state.msgMode === 'subject') {
+    list = state.teachers.filter((t) => t.subject === state.msgSubject);
   }
   const checkedCount = list.filter((t) => state.selectedRecipients.has(t.id)).length;
   document.getElementById('recipientCount').textContent = toBnDigits(checkedCount);
@@ -605,7 +583,7 @@ function renderRecipientChecklist() {
         <input type="checkbox" data-recipient-id="${escapeHtml(t.id)}" ${checked ? 'checked' : ''} />
         <div class="recipient-item-meta">
           <div class="recipient-item-name">${escapeHtml(t.name)}</div>
-          <div class="recipient-item-sub">${escapeHtml(t.department)} · ${escapeHtml(t.phone || 'নম্বর নেই')}</div>
+          <div class="recipient-item-sub">${escapeHtml(t.subject)} · ${escapeHtml(t.phone || 'নম্বর নেই')}</div>
         </div>
       </label>
     `;
@@ -685,7 +663,6 @@ function sendGroupSms() {
   }
 
   const phones = recipients.map((t) => phoneForSms(t.phone)).join(',');
-  // iOS uses '&body=', Android uses '?body='
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const separator = isIOS ? '&' : '?';
   const smsUrl = `sms:${phones}${separator}body=${encodeURIComponent(body)}`;
@@ -722,7 +699,7 @@ function renderWhatsAppQueue(recipients, body) {
       <div class="wa-queue-item ${isSent ? 'sent' : ''}" data-wa-row="${escapeHtml(t.id)}">
         <div style="min-width:0">
           <div class="recipient-item-name">${escapeHtml(t.name)}</div>
-          <div class="recipient-item-sub">${escapeHtml(t.department)} · ${escapeHtml(t.phone)}</div>
+          <div class="recipient-item-sub">${escapeHtml(t.subject)} · ${escapeHtml(t.phone)}</div>
         </div>
         <a class="btn ${isSent ? 'btn-secondary' : 'btn-whatsapp'} btn-sm"
            href="https://wa.me/${escapeHtml(waDigits)}?text=${encoded}"
@@ -798,28 +775,32 @@ function exportTeachersJson() {
     collegeName: state.collegeName,
     collegeSubtitle: state.collegeSubtitle,
     updatedAt: new Date().toISOString().slice(0, 10),
-    teachers: state.teachers
+    teachers: state.teachers.map((t) => ({
+      id: t.id,
+      name: t.name,
+      designation: t.designation,
+      subject: t.subject,
+      phone: t.phone,
+      bloodGroup: t.bloodGroup
+    }))
   };
   downloadFile('teachers.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-  showToast('teachers.json ডাউনলোড হয়েছে! GitHub-এর data/ ফোল্ডারে আপলোড করুন।');
+  showToast('teachers.json ডাউনলোড হয়েছে! GitHub-এর মূল ফোল্ডারে রিপ্লেস করুন।');
 }
 
 function exportNoticesJson() {
-  const payload = { notices: state.notices };
-  downloadFile('notices.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+  downloadFile('notices.json', JSON.stringify({ notices: state.notices }, null, 2), 'application/json;charset=utf-8');
   showToast('notices.json ডাউনলোড হয়েছে!');
 }
 
 function exportTeachersCsv() {
-  const headers = ['নাম', 'পদবি', 'বিভাগ', 'মোবাইল', 'বিকল্প মোবাইল', 'ইমেইল', 'রক্তের গ্রুপ', 'কক্ষ', 'যোগ্যতা', 'যোগদান', 'বিষয়', 'নোট'];
+  const headers = ['নাম', 'পদবী', 'বিষয়', 'মোবাইল নম্বর', 'রক্তের গ্রুপ'];
   const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-  const rows = state.teachers.map((t) => [
-    t.name, t.designation, t.department, t.phone, t.altPhone,
-    t.email, t.bloodGroup, t.room, t.qualification, t.joiningDate, t.subjects, t.note
-  ].map(csvEscape).join(','));
-  // Add UTF-8 BOM so Microsoft Excel renders Bengali characters cleanly
+  const rows = state.teachers.map((t) =>
+    [t.name, t.designation, t.subject, t.phone, t.bloodGroup].map(csvEscape).join(',')
+  );
   const csvContent = '\uFEFF' + [headers.map(csvEscape).join(','), ...rows].join('\r\n');
-  downloadFile('college-teachers.csv', csvContent, 'text/csv;charset=utf-8');
+  downloadFile('ttc-rangpur-teachers.csv', csvContent, 'text/csv;charset=utf-8');
   showToast('Excel-উপযোগী CSV ফাইল ডাউনলোড হয়েছে!');
 }
 
@@ -830,22 +811,7 @@ function importTeachersJson(file) {
       const data = JSON.parse(String(e.target.result));
       const list = Array.isArray(data) ? data : (Array.isArray(data.teachers) ? data.teachers : null);
       if (!list) throw new Error('Invalid format');
-      state.teachers = list.map((t, idx) => ({
-        id: t.id || `t-${Date.now()}-${idx}`,
-        name: t.name || 'নাম নেই',
-        designation: t.designation || 'শিক্ষক',
-        department: t.department || 'সাধারণ',
-        phone: t.phone || '',
-        altPhone: t.altPhone || '',
-        email: t.email || '',
-        room: t.room || '',
-        bloodGroup: t.bloodGroup || '',
-        qualification: t.qualification || '',
-        joiningDate: t.joiningDate || '',
-        subjects: t.subjects || '',
-        note: t.note || '',
-        roleOrder: typeof t.roleOrder === 'number' ? t.roleOrder : inferRoleOrder(t.designation)
-      }));
+      state.teachers = list.map((t, idx) => normalizeTeacherRecord(t, `t-${Date.now()}-${idx}`));
       if (data.collegeName) state.collegeName = data.collegeName;
       if (data.collegeSubtitle) state.collegeSubtitle = data.collegeSubtitle;
       saveJson(STORAGE_KEYS.TEACHERS, state.teachers);
@@ -888,35 +854,25 @@ function openAddTeacherForm(teacher = null) {
   document.getElementById('tfId').value = teacher ? teacher.id : '';
   document.getElementById('tfName').value = teacher ? teacher.name : '';
   document.getElementById('tfDesignation').value = teacher ? teacher.designation : '';
-  document.getElementById('tfDepartment').value = teacher ? teacher.department : '';
+  document.getElementById('tfSubject').value = teacher ? teacher.subject : '';
   document.getElementById('tfPhone').value = teacher ? teacher.phone : '';
-  document.getElementById('tfAltPhone').value = teacher ? teacher.altPhone : '';
   document.getElementById('tfBloodGroup').value = teacher ? teacher.bloodGroup : '';
-  document.getElementById('tfRoom').value = teacher ? teacher.room : '';
-  document.getElementById('tfEmail').value = teacher ? teacher.email : '';
-  document.getElementById('tfQualification').value = teacher ? teacher.qualification : '';
-  document.getElementById('tfJoiningDate').value = teacher ? teacher.joiningDate : '';
-  document.getElementById('tfSubjects').value = teacher ? teacher.subjects : '';
-  document.getElementById('tfNote').value = teacher ? teacher.note : '';
   openModal('teacherFormModal');
 }
 
 /* ---------------- Events ---------------- */
 
 function bindEvents() {
-  // Bottom Nav
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
 
-  // Theme Toggle
   document.getElementById('themeToggleBtn').addEventListener('click', () => {
     const isDark = !document.body.classList.contains('dark');
     applyTheme(isDark);
     localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
   });
 
-  // Search & Filters
   const searchInput = document.getElementById('searchInput');
   const clearSearchBtn = document.getElementById('clearSearchBtn');
   searchInput.addEventListener('input', () => {
@@ -941,15 +897,14 @@ function bindEvents() {
   document.getElementById('resetFiltersBtn').addEventListener('click', () => {
     state.searchQuery = '';
     state.bloodFilter = '';
-    state.selectedDept = '';
+    state.selectedSubject = '';
     searchInput.value = '';
     clearSearchBtn.classList.add('hidden');
     document.getElementById('bloodFilter').value = '';
-    renderDeptChips();
+    renderSubjectChips();
     renderTeacherList();
   });
 
-  // Quick message filtered list
   document.getElementById('quickMsgFilteredBtn').addEventListener('click', () => {
     const list = getFilteredTeachers();
     state.msgMode = 'custom';
@@ -959,16 +914,14 @@ function bindEvents() {
     showToast(`${toBnDigits(list.length)} জন শিক্ষক প্রাপক তালিকায় যুক্ত হয়েছেন।`);
   });
 
-  // Department Chips
-  document.getElementById('deptChips').addEventListener('click', (e) => {
+  document.getElementById('subjectChips').addEventListener('click', (e) => {
     const btn = e.target.closest('.chip');
     if (!btn) return;
-    state.selectedDept = btn.dataset.dept;
-    renderDeptChips();
+    state.selectedSubject = btn.dataset.subject;
+    renderSubjectChips();
     renderTeacherList();
   });
 
-  // Teacher List clicks (favorite & detail)
   document.getElementById('teacherList').addEventListener('click', (e) => {
     const favBtn = e.target.closest('[data-action="toggle-fav"]');
     if (favBtn) {
@@ -977,17 +930,14 @@ function bindEvents() {
       if (state.favorites.has(id)) state.favorites.delete(id);
       else state.favorites.add(id);
       saveJson(STORAGE_KEYS.FAVORITES, Array.from(state.favorites));
-      renderDeptChips();
+      renderSubjectChips();
       renderTeacherList();
       return;
     }
     const cardTop = e.target.closest('[data-action="open-detail"]');
-    if (cardTop) {
-      openTeacherDetail(cardTop.dataset.id);
-    }
+    if (cardTop) openTeacherDetail(cardTop.dataset.id);
   });
 
-  // Detail modal actions
   document.getElementById('teacherDetailContent').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-detail-action]');
     if (!btn) return;
@@ -1027,30 +977,19 @@ function bindEvents() {
     }
   });
 
-  // Add Teacher buttons
   document.getElementById('fabAddTeacher').addEventListener('click', () => openAddTeacherForm());
   document.getElementById('manageAddTeacherBtn').addEventListener('click', () => openAddTeacherForm());
 
-  // Teacher Form Submit
   document.getElementById('teacherForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const id = document.getElementById('tfId').value;
-    const designation = document.getElementById('tfDesignation').value.trim();
     const record = {
       id: id || ('t-' + Date.now()),
       name: document.getElementById('tfName').value.trim(),
-      designation,
-      department: document.getElementById('tfDepartment').value.trim(),
+      designation: document.getElementById('tfDesignation').value.trim(),
+      subject: document.getElementById('tfSubject').value.trim(),
       phone: document.getElementById('tfPhone').value.trim(),
-      altPhone: document.getElementById('tfAltPhone').value.trim(),
-      bloodGroup: document.getElementById('tfBloodGroup').value,
-      room: document.getElementById('tfRoom').value.trim(),
-      email: document.getElementById('tfEmail').value.trim(),
-      qualification: document.getElementById('tfQualification').value.trim(),
-      joiningDate: document.getElementById('tfJoiningDate').value,
-      subjects: document.getElementById('tfSubjects').value.trim(),
-      note: document.getElementById('tfNote').value.trim(),
-      roleOrder: inferRoleOrder(designation)
+      bloodGroup: document.getElementById('tfBloodGroup').value
     };
 
     if (id) {
@@ -1067,17 +1006,16 @@ function bindEvents() {
     showToast(id ? 'তথ্য সফলভাবে আপডেট হয়েছে!' : 'নতুন শিক্ষক যুক্ত হয়েছে!');
   });
 
-  // Messaging controls
   document.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.msgMode = btn.dataset.msgMode;
       renderMessagingControls();
     });
   });
-  document.getElementById('msgDeptSelect').addEventListener('change', (e) => {
-    state.msgDept = e.target.value;
+  document.getElementById('msgSubjectSelect').addEventListener('change', (e) => {
+    state.msgSubject = e.target.value;
     state.selectedRecipients = new Set(
-      state.teachers.filter((t) => t.department === state.msgDept).map((t) => t.id)
+      state.teachers.filter((t) => t.subject === state.msgSubject).map((t) => t.id)
     );
     renderRecipientChecklist();
   });
@@ -1087,16 +1025,16 @@ function bindEvents() {
     const id = cb.dataset.recipientId;
     if (cb.checked) state.selectedRecipients.add(id);
     else state.selectedRecipients.delete(id);
-    const list = state.msgMode === 'dept'
-      ? state.teachers.filter((t) => t.department === state.msgDept)
+    const list = state.msgMode === 'subject'
+      ? state.teachers.filter((t) => t.subject === state.msgSubject)
       : state.teachers;
     document.getElementById('recipientCount').textContent = toBnDigits(
       list.filter((t) => state.selectedRecipients.has(t.id)).length
     );
   });
   document.getElementById('selectAllRecipientsBtn').addEventListener('click', () => {
-    const list = state.msgMode === 'dept'
-      ? state.teachers.filter((t) => t.department === state.msgDept)
+    const list = state.msgMode === 'subject'
+      ? state.teachers.filter((t) => t.subject === state.msgSubject)
       : state.teachers;
     list.forEach((t) => state.selectedRecipients.add(t.id));
     renderRecipientChecklist();
@@ -1138,7 +1076,6 @@ function bindEvents() {
     openModal('noticeFormModal');
   });
 
-  // WhatsApp queue sent marker
   document.getElementById('whatsappQueueList').addEventListener('click', (e) => {
     const link = e.target.closest('[data-wa-send-id]');
     if (!link) return;
@@ -1151,7 +1088,6 @@ function bindEvents() {
     link.textContent = '✓ খোলা হয়েছে';
   });
 
-  // Message History
   document.getElementById('messageHistoryList').addEventListener('click', (e) => {
     const reuse = e.target.closest('[data-history-reuse]');
     if (reuse) {
@@ -1180,7 +1116,6 @@ function bindEvents() {
     }
   });
 
-  // Notices
   document.getElementById('noticeCategoryChips').addEventListener('click', (e) => {
     const btn = e.target.closest('.chip');
     if (!btn) return;
@@ -1246,7 +1181,6 @@ function bindEvents() {
     }
   });
 
-  // Settings / Manage
   document.getElementById('saveCollegeInfoBtn').addEventListener('click', () => {
     const name = document.getElementById('settingCollegeName').value.trim();
     const sub = document.getElementById('settingCollegeSubtitle').value.trim();
@@ -1272,7 +1206,7 @@ function bindEvents() {
     e.target.value = '';
   });
   document.getElementById('resetDemoDataBtn').addEventListener('click', async () => {
-    if (!confirm('ফোনে করা সকল পরিবর্তন মুছে মূল GitHub/নমুনা তথ্যে ফিরে যেতে চান?')) return;
+    if (!confirm('ফোনে করা সকল পরিবর্তন মুছে মূল GitHub তথ্যে ফিরে যেতে চান?')) return;
     localStorage.removeItem(STORAGE_KEYS.TEACHERS_MODIFIED);
     localStorage.removeItem(STORAGE_KEYS.NOTICES_MODIFIED);
     localStorage.removeItem(STORAGE_KEYS.COLLEGE_INFO);
@@ -1281,7 +1215,6 @@ function bindEvents() {
     showToast('মূল তথ্য পুনরায় লোড হয়েছে!');
   });
 
-  // Generic modal close
   document.addEventListener('click', (e) => {
     const closeBtn = e.target.closest('[data-close-modal]');
     if (closeBtn) {
@@ -1293,11 +1226,8 @@ function bindEvents() {
     }
   });
 
-  // Online/offline listeners
   window.addEventListener('online', updateOnlineStatus);
   window.addEventListener('offline', updateOnlineStatus);
-
-  // Update SMS counter initially
   updateSmsCounter();
 }
 
@@ -1323,9 +1253,7 @@ function setupInstallPrompt() {
     if (!state.deferredInstallPrompt) return;
     state.deferredInstallPrompt.prompt();
     const { outcome } = await state.deferredInstallPrompt.userChoice;
-    if (outcome === 'accepted') {
-      showToast('অ্যাপটি ফোনে ইনস্টল হচ্ছে!');
-    }
+    if (outcome === 'accepted') showToast('অ্যাপটি ফোনে ইনস্টল হচ্ছে!');
     state.deferredInstallPrompt = null;
     installBtn.classList.add('hidden');
     installBtnManage.classList.add('hidden');

@@ -1,6 +1,6 @@
 {
-  "appId": "bd.college.teacherdirectory",
-  "appName": "শিক্ষক ডিরেক্টরি",
+  "appId": "bd.gov.ttcrangpur.directory",
+  "appName": "টিটিসি রংপুর",
   "webDir": "www",
   "server": {
     "androidScheme": "https"
