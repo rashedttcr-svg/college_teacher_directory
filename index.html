@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="কলেজ শিক্ষকদের মোবাইল নম্বর, বিভাগীয় তথ্য, নোটিশ বোর্ড এবং দ্রুত SMS ও WhatsApp মেসেজ পাঠানোর ডিরেক্টরি অ্যাপ।" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="শিক্ষক ডিরেক্টরি" />
+
+  <title>কলেজ শিক্ষক ডিরেক্টরি</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top App Bar -->
+    <header class="app-header">
+      <div class="header-main">
+        <div class="header-brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+              <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 id="collegeNameTitle">সরকারি মডেল কলেজ</h1>
+            <p id="collegeSubtitleText">শিক্ষক ডিরেক্টরি ও যোগাযোগ অ্যাপ</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="installBtn" class="icon-btn install-pill hidden" title="অ্যাপ ইনস্টল করুন" aria-label="অ্যাপ ইনস্টল করুন">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>ইনস্টল</span>
+          </button>
+          <button id="themeToggleBtn" class="icon-btn" title="থিম পরিবর্তন" aria-label="থিম পরিবর্তন">
+            <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+            <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Offline / Demo Status Bar -->
+      <div id="offlineBanner" class="status-banner hidden">
+        <span>অফলাইন মোড চালু — সংরক্ষিত তথ্য দেখানো হচ্ছে।</span>
+      </div>
+
+      <!-- Directory Summary Stats -->
+      <div class="header-stats" id="headerStats">
+        <div class="stat-pill"><strong id="statTotalTeachers">০</strong> <span>জন শিক্ষক</span></div>
+        <div class="stat-pill"><strong id="statTotalDepts">০</strong> <span>টি বিভাগ</span></div>
+        <div class="stat-pill"><strong id="statTotalNotices">০</strong> <span>টি নোটিশ</span></div>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Views -->
+    <main class="app-main">
+
+      <!-- VIEW 1: DIRECTORY -->
+      <section id="view-directory" class="view active" aria-label="শিক্ষক ডিরেক্টরি">
+        <div class="search-card">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="search" id="searchInput" placeholder="নাম, মোবাইল, বিভাগ, রক্তের গ্রুপ বা কক্ষ খুঁজুন..." autocomplete="off" />
+            <button id="clearSearchBtn" class="clear-btn hidden" aria-label="খোঁজা মুছুন">✕</button>
+          </div>
+          <div class="filter-row">
+            <select id="bloodFilter" class="compact-select" aria-label="রক্তের গ্রুপ ফিল্টার">
+              <option value="">রক্তের গ্রুপ: সব</option>
+              <option value="A+">A+</option>
+              <option value="A-">A-</option>
+              <option value="B+">B+</option>
+              <option value="B-">B-</option>
+              <option value="AB+">AB+</option>
+              <option value="AB-">AB-</option>
+              <option value="O+">O+</option>
+              <option value="O-">O-</option>
+            </select>
+            <select id="sortSelect" class="compact-select" aria-label="সাজানোর নিয়ম">
+              <option value="role">সাজানো: পদবি অনুসারে</option>
+              <option value="name">সাজানো: নাম (অ-হ)</option>
+              <option value="dept">সাজানো: বিভাগ অনুসারে</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="deptChips" class="chip-scroll" role="tablist" aria-label="বিভাগ সমূহ"></div>
+
+        <div class="list-meta">
+          <span id="resultCountText">মোট ০ জন শিক্ষক পাওয়া গেছে</span>
+          <button id="quickMsgFilteredBtn" class="text-link-btn">তালিকায় মেসেজ →</button>
+        </div>
+
+        <div id="teacherList" class="card-list"></div>
+
+        <div id="emptyTeacherState" class="empty-state hidden">
+          <div class="empty-icon">🔍</div>
+          <h3>কোনো শিক্ষক পাওয়া যায়নি</h3>
+          <p>অন্য নাম, বিভাগ বা রক্তের গ্রুপ দিয়ে খুঁজে দেখুন।</p>
+          <button id="resetFiltersBtn" class="btn btn-secondary">ফিল্টার রিসেট করুন</button>
+        </div>
+
+        <button id="fabAddTeacher" class="fab" title="নতুন শিক্ষক যোগ করুন" aria-label="নতুন শিক্ষক যোগ করুন">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+      </section>
+
+      <!-- VIEW 2: MESSAGING -->
+      <section id="view-messages" class="view" aria-label="মেসেজ পাঠান">
+        <div class="panel-card">
+          <div class="panel-title-row">
+            <h2>বার্তা / মেসেজ পাঠান</h2>
+            <span class="badge badge-teal">বিনামূল্যে SMS ও WhatsApp</span>
+          </div>
+          <p class="helper-text">
+            একাধিক শিক্ষককে একসাথে ফোনের নিজস্ব <strong>SMS</strong> অ্যাপে অথবা <strong>WhatsApp</strong>-এ আলাদাভাবে দ্রুত মেসেজ পাঠাতে পারবেন। কোনো সার্ভার খরচ নেই।
+          </p>
+
+          <!-- Mode tabs -->
+          <div class="segmented-control" role="tablist">
+            <button class="seg-btn active" data-msg-mode="dept">বিভাগ অনুযায়ী</button>
+            <button class="seg-btn" data-msg-mode="custom">নির্বাচিত</button>
+            <button class="seg-btn" data-msg-mode="all">সকল শিক্ষক</button>
+          </div>
+
+          <!-- Dept selector -->
+          <div id="msgDeptSelector" class="field-group">
+            <label for="msgDeptSelect">বিভাগ নির্বাচন করুন</label>
+            <select id="msgDeptSelect" class="form-control"></select>
+          </div>
+
+          <!-- Recipients preview & checklist -->
+          <div class="recipients-box">
+            <div class="recipients-header">
+              <span>প্রাপক তালিকা (<strong id="recipientCount">০</strong> জন)</span>
+              <div class="mini-actions">
+                <button type="button" id="selectAllRecipientsBtn" class="mini-link">সব টিক</button>
+                <button type="button" id="clearRecipientsBtn" class="mini-link">বাতিল</button>
+              </div>
+            </div>
+            <div id="recipientChecklist" class="recipient-checklist"></div>
+          </div>
+
+          <!-- Templates -->
+          <div class="field-group">
+            <label>দ্রুত টেমপ্লেট (ট্যাপ করে বসান)</label>
+            <div id="templateChips" class="chip-wrap"></div>
+          </div>
+
+          <!-- Composer -->
+          <div class="field-group">
+            <label for="messageBodyInput">মেসেজের মূল বক্তব্য</label>
+            <textarea id="messageBodyInput" class="form-control" rows="5" placeholder="এখানে আপনার মেসেজ লিখুন..."></textarea>
+            <div class="counter-row">
+              <span id="smsCharCount">০ অক্ষর</span>
+              <span id="smsPartCount">১টি SMS (বাংলা ইউনিকোড: ৭০ অক্ষর/অংশ)</span>
+            </div>
+          </div>
+
+          <!-- Primary Send Buttons -->
+          <div class="btn-grid">
+            <button id="sendGroupSmsBtn" class="btn btn-primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+              <span>গ্রুপ SMS পাঠান</span>
+            </button>
+            <button id="copyMessageBtn" class="btn btn-secondary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span>কপি করুন</span>
+            </button>
+          </div>
+          <div class="btn-row-single">
+            <button id="openWhatsAppQueueBtn" class="btn btn-whatsapp">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+              </svg>
+              <span>WhatsApp-এ একে একে পাঠান</span>
+            </button>
+            <button id="saveNoticeFromMsgBtn" class="btn btn-outline">
+              <span>নোটিশ বোর্ডে সংরক্ষণ করুন</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Message History -->
+        <div class="panel-card">
+          <div class="panel-title-row">
+            <h3>সাম্প্রতিক মেসেজ হিস্ট্রি</h3>
+            <button id="clearHistoryBtn" class="mini-link danger-link">সব মুছুন</button>
+          </div>
+          <div id="messageHistoryList" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: NOTICES -->
+      <section id="view-notices" class="view" aria-label="নোটিশ বোর্ড">
+        <div class="panel-card notice-top-bar">
+          <div>
+            <h2>নোটিশ ও ঘোষণা</h2>
+            <p class="helper-text">সর্বশেষ সভা, পরীক্ষা ও জরুরি তথ্যসমূহ</p>
+          </div>
+          <button id="addNoticeBtn" class="btn btn-primary btn-sm">+ নতুন নোটিশ</button>
+        </div>
+
+        <div id="noticeCategoryChips" class="chip-scroll">
+          <button class="chip active" data-notice-cat="">সব</button>
+          <button class="chip" data-notice-cat="জরুরি">জরুরি</button>
+          <button class="chip" data-notice-cat="সভা">সভা</button>
+          <button class="chip" data-notice-cat="পরীক্ষা">পরীক্ষা</button>
+          <button class="chip" data-notice-cat="সাধারণ">সাধারণ</button>
+        </div>
+
+        <div id="noticeList" class="card-list"></div>
+      </section>
+
+      <!-- VIEW 4: MANAGE / SETTINGS -->
+      <section id="view-manage" class="view" aria-label="পরিচালনা ও সেটিংস">
+        <!-- College Profile -->
+        <div class="panel-card">
+          <h2>কলেজের তথ্য</h2>
+          <div class="field-group">
+            <label for="settingCollegeName">কলেজের নাম</label>
+            <input type="text" id="settingCollegeName" class="form-control" placeholder="যেমন: সরকারি মডেল কলেজ" />
+          </div>
+          <div class="field-group">
+            <label for="settingCollegeSubtitle">উপ-শিরোনাম</label>
+            <input type="text" id="settingCollegeSubtitle" class="form-control" placeholder="যেমন: শিক্ষক ডিরেক্টরি ও যোগাযোগ অ্যাপ" />
+          </div>
+          <button id="saveCollegeInfoBtn" class="btn btn-primary btn-block">তথ্য সংরক্ষণ করুন</button>
+        </div>
+
+        <!-- Data Management -->
+        <div class="panel-card">
+          <h2>ডিরেক্টরি ডেটা পরিচালনা</h2>
+          <p class="helper-text">
+            আপনার পরিবর্তনগুলো এই ফোনে সংরক্ষিত থাকে। সবার ফোনে আপডেট দিতে <strong>teachers.json এক্সপোর্ট</strong> করে GitHub-এর <code>data/teachers.json</code> ফাইলে রিপ্লেস করুন।
+          </p>
+          <div class="action-grid">
+            <button id="manageAddTeacherBtn" class="action-tile">
+              <span class="tile-emoji">👤</span>
+              <strong>শিক্ষক যোগ করুন</strong>
+              <small>নতুন তথ্য এন্ট্রি</small>
+            </button>
+            <button id="exportJsonBtn" class="action-tile">
+              <span class="tile-emoji">📦</span>
+              <strong>teachers.json এক্সপোর্ট</strong>
+              <small>GitHub-এ আপলোডের জন্য</small>
+            </button>
+            <button id="importJsonBtn" class="action-tile">
+              <span class="tile-emoji">📥</span>
+              <strong>JSON ইমপোর্ট</strong>
+              <small>ব্যাকআপ ফাইল লোড</small>
+            </button>
+            <button id="exportCsvBtn" class="action-tile">
+              <span class="tile-emoji">📊</span>
+              <strong>Excel (CSV) এক্সপোর্ট</strong>
+              <small>প্রিন্ট ও হিসাবের জন্য</small>
+            </button>
+          </div>
+          <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" />
+          <div class="btn-grid mt-12">
+            <button id="exportNoticesBtn" class="btn btn-secondary btn-sm">notices.json এক্সপোর্ট</button>
+            <button id="resetDemoDataBtn" class="btn btn-danger-outline btn-sm">নমুনা তথ্যে রিসেট</button>
+          </div>
+        </div>
+
+        <!-- Android / GitHub Guide Inside App -->
+        <div class="panel-card">
+          <h2>GitHub দিয়ে Android ফোনে চালান</h2>
+          <ol class="guide-steps">
+            <li>GitHub-এ নতুন পাবলিক রিপোজিটরি খুলে এই ফাইলগুলো আপলোড করুন।</li>
+            <li><strong>Settings → Pages</strong>-এ গিয়ে Branch হিসেবে <code>main</code> সিলেক্ট করে Save করুন।</li>
+            <li>পাওয়া লিংকটি (<code>https://username.github.io/repo/</code>) Android ফোনের <strong>Chrome</strong> ব্রাউজারে খুলুন।</li>
+            <li>Chrome মেনু (⋮) → <strong>"Install app" / "Add to Home screen"</strong> চাপুন — ফোনের হোম স্ক্রিনে অ্যাপ আইকন চলে আসবে!</li>
+            <li>আসল <strong>.apk</strong> ফাইল চাইলে GitHub-এর <strong>Actions</strong> ট্যাব থেকে <em>"Build Android APK"</em> চালিয়ে ডাউনলোড করতে পারবেন।</li>
+          </ol>
+          <button id="installBtnManage" class="btn btn-primary btn-block hidden">এখনই ফোনে অ্যাপ ইনস্টল করুন</button>
+        </div>
+
+        <div class="panel-card info-footer">
+          <p><strong>সংস্করণ:</strong> ১.০.০ (PWA + GitHub Actions Ready)</p>
+          <p id="dataSourceText">ডেটা উৎস: নমুনা তথ্য (data/teachers.json)</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="মূল নেভিগেশন">
+      <button class="nav-item active" data-view="directory">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+        <span>ডিরেক্টরি</span>
+      </button>
+      <button class="nav-item" data-view="messages">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>মেসেজ</span>
+      </button>
+      <button class="nav-item" data-view="notices">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>
+        <span>নোটিশ</span>
+      </button>
+      <button class="nav-item" data-view="manage">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span>পরিচালনা</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: TEACHER DETAIL -->
+  <div id="teacherDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailTeacherName">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div id="teacherDetailContent"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT TEACHER -->
+  <div id="teacherFormModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="teacherFormTitle">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 id="teacherFormTitle">নতুন শিক্ষক যোগ করুন</h3>
+        <button class="close-modal-btn" data-close-modal="teacherFormModal" aria-label="বন্ধ করুন">✕</button>
+      </div>
+      <form id="teacherForm" class="modal-form">
+        <input type="hidden" id="tfId" />
+        <div class="field-group">
+          <label for="tfName">শিক্ষকের পূর্ণ নাম *</label>
+          <input type="text" id="tfName" class="form-control" required placeholder="যেমন: মো. আবদুল করিম" />
+        </div>
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="tfDesignation">পদবি *</label>
+            <input type="text" id="tfDesignation" class="form-control" required list="designationList" placeholder="যেমন: সহকারী অধ্যাপক" />
+            <datalist id="designationList">
+              <option value="অধ্যক্ষ"></option>
+              <option value="উপাধ্যক্ষ"></option>
+              <option value="অধ্যাপক ও বিভাগীয় প্রধান"></option>
+              <option value="অধ্যাপক"></option>
+              <option value="সহযোগী অধ্যাপক"></option>
+              <option value="সহকারী অধ্যাপক"></option>
+              <option value="প্রভাষক"></option>
+            </datalist>
+          </div>
+          <div class="field-group">
+            <label for="tfDepartment">বিভাগ *</label>
+            <input type="text" id="tfDepartment" class="form-control" required list="departmentList" placeholder="যেমন: বাংলা" />
+            <datalist id="departmentList">
+              <option value="প্রশাসন"></option>
+              <option value="বাংলা"></option>
+              <option value="ইংরেজি"></option>
+              <option value="গণিত"></option>
+              <option value="পদার্থবিজ্ঞান"></option>
+              <option value="রসায়ন"></option>
+              <option value="জীববিজ্ঞান"></option>
+              <option value="আইসিটি"></option>
+              <option value="অর্থনীতি"></option>
+              <option value="হিসাববিজ্ঞান"></option>
+              <option value="রাষ্ট্রবিজ্ঞান"></option>
+              <option value="ইতিহাস"></option>
+              <option value="ইসলামের ইতিহাস"></option>
+              <option value="দর্শন"></option>
+            </datalist>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="tfPhone">মোবাইল নম্বর *</label>
+            <input type="tel" id="tfPhone" class="form-control" required placeholder="017XXXXXXXX" />
+          </div>
+          <div class="field-group">
+            <label for="tfAltPhone">বিকল্প নম্বর</label>
+            <input type="tel" id="tfAltPhone" class="form-control" placeholder="018XXXXXXXX" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="tfBloodGroup">রক্তের গ্রুপ</label>
+            <select id="tfBloodGroup" class="form-control">
+              <option value="">নির্বাচন করুন</option>
+              <option value="A+">A+</option><option value="A-">A-</option>
+              <option value="B+">B+</option><option value="B-">B-</option>
+              <option value="AB+">AB+</option><option value="AB-">AB-</option>
+              <option value="O+">O+</option><option value="O-">O-</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="tfRoom">কক্ষ / ভবন</label>
+            <input type="text" id="tfRoom" class="form-control" placeholder="যেমন: বিজ্ঞান ভবন ৩০১" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="tfEmail">ইমেইল</label>
+          <input type="email" id="tfEmail" class="form-control" placeholder="teacher@college.edu.bd" />
+        </div>
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="tfQualification">শিক্ষাগত যোগ্যতা</label>
+            <input type="text" id="tfQualification" class="form-control" placeholder="যেমন: এম.এসসি." />
+          </div>
+          <div class="field-group">
+            <label for="tfJoiningDate">যোগদানের তারিখ</label>
+            <input type="date" id="tfJoiningDate" class="form-control" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="tfSubjects">পাঠদানের বিষয়</label>
+          <input type="text" id="tfSubjects" class="form-control" placeholder="যেমন: উচ্চতর গণিত, ক্যালকুলাস" />
+        </div>
+        <div class="field-group">
+          <label for="tfNote">অতিরিক্ত তথ্য / নোট</label>
+          <textarea id="tfNote" class="form-control" rows="2" placeholder="যেমন: অফিস সময় বা অতিরিক্ত দায়িত্ব"></textarea>
+        </div>
+        <div class="btn-grid">
+          <button type="button" class="btn btn-secondary" data-close-modal="teacherFormModal">বাতিল</button>
+          <button type="submit" class="btn btn-primary">সংরক্ষণ করুন</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD NOTICE -->
+  <div id="noticeFormModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="noticeFormTitle">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 id="noticeFormTitle">নতুন নোটিশ প্রকাশ</h3>
+        <button class="close-modal-btn" data-close-modal="noticeFormModal" aria-label="বন্ধ করুন">✕</button>
+      </div>
+      <form id="noticeForm" class="modal-form">
+        <div class="field-group">
+          <label for="nfTitle">নোটিশের শিরোনাম *</label>
+          <input type="text" id="nfTitle" class="form-control" required placeholder="যেমন: জরুরি একাডেমিক সভা" />
+        </div>
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="nfCategory">ধরন</label>
+            <select id="nfCategory" class="form-control">
+              <option value="জরুরি">জরুরি</option>
+              <option value="সভা">সভা</option>
+              <option value="পরীক্ষা">পরীক্ষা</option>
+              <option value="সাধারণ">সাধারণ</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="nfDate">তারিখ</label>
+            <input type="date" id="nfDate" class="form-control" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="nfAuthor">প্রকাশক / কার্যালয়</label>
+          <input type="text" id="nfAuthor" class="form-control" placeholder="যেমন: অধ্যক্ষের কার্যালয়" />
+        </div>
+        <div class="field-group">
+          <label for="nfBody">বিস্তারিত বার্তা *</label>
+          <textarea id="nfBody" class="form-control" rows="4" required placeholder="নোটিশের বিস্তারিত লিখুন..."></textarea>
+        </div>
+        <label class="checkbox-inline">
+          <input type="checkbox" id="nfPinned" />
+          <span>শীর্ষে পিন করে রাখুন</span>
+        </label>
+        <div class="btn-grid mt-12">
+          <button type="button" class="btn btn-secondary" data-close-modal="noticeFormModal">বাতিল</button>
+          <button type="submit" class="btn btn-primary">প্রকাশ করুন</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: WHATSAPP QUEUE -->
+  <div id="whatsappQueueModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="waQueueTitle">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 id="waQueueTitle">WhatsApp-এ দ্রুত পাঠান</h3>
+        <button class="close-modal-btn" data-close-modal="whatsappQueueModal" aria-label="বন্ধ করুন">✕</button>
+      </div>
+      <p class="helper-text">
+        WhatsApp-এ নিরাপত্তা নিয়মের কারণে একসাথে সবাইকে অটো-সেন্ড করা যায় না। নিচের প্রতিটি <strong>পাঠান</strong> বাটনে চাপ দিলে লেখাটি আগে থেকেই বসানো অবস্থায় চ্যাট খুলে যাবে।
+      </p>
+      <div id="whatsappQueueList" class="wa-queue-list"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

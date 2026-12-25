@@ -1,0 +1,13 @@
+{
+  "appId": "bd.college.teacherdirectory",
+  "appName": "শিক্ষক ডিরেক্টরি",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
