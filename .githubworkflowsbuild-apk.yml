@@ -1,0 +1,109 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main", "master"]
+    paths:
+      - "index.html"
+      - "styles.css"
+      - "app.js"
+      - "manifest.json"
+      - "sw.js"
+      - "data/**"
+      - "icons/**"
+      - "capacitor.config.json"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare web assets folder (www)
+        run: |
+          rm -rf www
+          mkdir -p www
+          cp index.html styles.css app.js manifest.json sw.js www/
+          cp -r data icons www/
+
+      - name: Install Capacitor CLI and Android platform
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure Android intents for Call, SMS, Email and WhatsApp
+        run: |
+          python3 - <<'EOF'
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r", encoding="utf-8") as f:
+              text = f.read()
+          queries = """
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.DIAL" />
+                      <data android:scheme="tel" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.SENDTO" />
+                      <data android:scheme="sms" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.SENDTO" />
+                      <data android:scheme="smsto" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.SENDTO" />
+                      <data android:scheme="mailto" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:scheme="https" />
+                  </intent>
+              </queries>
+          """
+          if "<queries>" not in text:
+              text = text.replace("</manifest>", queries + "\n</manifest>")
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(text)
+          EOF
+
+      - name: Copy custom launcher icon into Android resources
+        run: |
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          for DIR in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$DIR"
+            cp icons/icon-192.png "android/app/src/main/res/$DIR/ic_launcher.png"
+            cp icons/icon-192.png "android/app/src/main/res/$DIR/ic_launcher_round.png"
+          done
+
+      - name: Build Debug APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: college-teacher-directory-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
